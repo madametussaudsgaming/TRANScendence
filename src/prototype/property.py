@@ -10,10 +10,12 @@
 #                                                                              #
 # **************************************************************************** #
 
-def payRent():
-	pass
+def payRent(rent, cash):
+	if rent > cash:
+		return cash
+	return rent - cash
 
-def calculateRent():
+def calculateRent(cash):
 	pass
 
 def buyProperty():
