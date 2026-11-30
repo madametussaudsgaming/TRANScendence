@@ -1,8 +1,6 @@
 class GameSessionsController < ApplicationController
 	before_action :require_login
-	def index
-		render json: GameSession.all
-	end
+
 
 	def show
 		game = GameSession.find(params[:id])
@@ -11,12 +9,12 @@ class GameSessionsController < ApplicationController
 		render json: {
 			id: game.id,
 			status: game.status,
-			pythonGameId: game.python_game_id,
-			players: game.game_session_players.map do |player| {
-				userId: player.user_id,
-				playerId: player.player_id
+			hostId: game.host_id,
+			winnerId: game.winner_id,
+			canStart: game.can_start?,
+			players: game.game_session_players.order(:player_id).map { |p|
+				{ userId: p.user_id, playerId: p.player_id, email: p.user.email, ready: p.ready }
 			}
-			end
 		}
 	end
 
@@ -62,8 +60,8 @@ class GameSessionsController < ApplicationController
 				}, status: :unprocessable_content
 			end
 
-			# mutex time!
-			next_player_id = game.game_session_players.maximum(:player_id).to_i + 1
+			taken = game.game_session_players.pluck(:player_id)
+			next_player_id = ((1..4).to_a - taken).first
 			player = game.game_session_players.create!(
 				user_id: current_user.id,
 				player_id: next_player_id
@@ -98,26 +96,79 @@ class GameSessionsController < ApplicationController
 
 		return unless require_player(game)
 
-		unless game.waiting?
-			return render json: {
-				success: false,
-				error: "Players cannot leave after the game starts"
-			}, status: :unprocessable_content
-		end
+		game.with_lock do
+			unless game.waiting?
+				return render json: {
+					success: false,
+					error: "Players cannot leave after the game starts"
+				}, status: :unprocessable_content
+			end
 
-		if game.host_id == current_user.id
-			return render json: {
-				success: false,
-				error: "The host cannot leave. Delete the lobby or transfer first"
-			}, status: :unprocessable_content
+			game.game_session_players.find_by!(user_id: current_user.id).destroy!
+			remaining = game.game_session_players.order(:player_id)
+
+			if remaining.none?
+				game.destroy!
+				return render json: { success: true, lobbyClosed: true }
+			end
+
+			if game.host_id == current_user.id
+				game.update!(host_id: remaining.first.user_id)
+			end
+			remaining.update_all(ready: false)
+
+			render json: {
+				success: true,
+				hostId: game.host_id
+			}
 		end
+	end
+
+	def destroy
+		game = GameSession.find(params[:id])
+		return unless require_host(game)
 
 		game.with_lock do
-			game.game_session_players.find_by!(user_id: current_user.id).destroy!
-			game.game_session_players.update_all(ready: false)
+			unless game.waiting?
+				return render json: {
+					success: false,
+					error: "Only a lobby that hasn't started can be deleted"
+				}, status: :unprocessable_content
+			end
+			game.destroy!
 		end
-		render json: {
-			success: true
+		render json: { success: true }
+	end
+
+	def transfer
+		game = GameSession.find(params[:id])
+		return unless require_host(game)
+
+		game.with_lock do
+			target = game.game_session_players.find_by(player_id: params.require(:playerId))
+			unless target
+				return render json: { success: false, error: "No player in that seat" },
+					status: :unprocessable_content
+			end
+			game.update!(host_id: target.user_id)
+			render json: { success: true, hostId: game.host_id }
+		end
+	end
+
+	def index
+		games = GameSession.where(status: "waiting")
+			.includes(:host, :game_session_players)
+			.order(created_at: :desc)
+
+		render json: games.map { |game|
+			seats = game.game_session_players
+			{
+				id: game.id,
+				host: game.host.email,
+				playerCount: seats.size,
+				full: seats.size >= 4,
+				joined: seats.any? { |p| p.user_id == current_user.id }
+			}
 		}
 	end
 
@@ -183,6 +234,7 @@ class GameSessionsController < ApplicationController
 		fields = params.require(:game_action).permit(:action, *ENGINE_FIELDS)
 		#  If the wrapper is missing, the request is rejected with a 400.
 		result = PythonGameClient.new.act(game.python_game_id, player.player_id, fields)
+		sync_finished(game, result)
 		render json: result, status: engine_status(result)
 	end
 	# fails with a 400 if the client forgot the wrapper.
@@ -191,20 +243,42 @@ class GameSessionsController < ApplicationController
 	#playerId, is dropped.
 
 	def state
-		game, player = find_active_player
+		game, player = find_active_player(allow_finished: true)
 		return unless player
 
 		result = PythonGameClient.new.state(game.python_game_id, player.player_id)
-		render json: result, status: engine_status(result)
+		sync_finished(game, result)
+		render json: result.merge("status" => game.status), status: engine_status(result)
 	end
+	# .merge("status" => game.status) lets React tell "game over
+	# with a winner" apart from "engine lost the game." In both
+	# cases Rails' status says finished.
+
+	def mine
+		games = current_user.game_sessions.where(status: %w[waiting playing])
+		render json: games.map { |g| { id: g.id, status: g.status } }
+	end
+	# collection route
 
 	private
 
-	def find_active_player
+	ENGINE_GONE = ["The game is over.", "Game not found"].freeze
+
+	def sync_finished(game, result)
+		state = result["state"]
+		if state.is_a?(Hash) && state["gameOver"]
+			game.finish!(state["winnerId"])
+		elsif !result["success"] && ENGINE_GONE.include?(result["error"])
+			game.finish!
+		end
+	end
+
+
+	def find_active_player(allow_finished: false)
 		game = GameSession.find(params[:id])
 		return unless require_player(game)
 
-		unless game.playing?
+		unless game.playing? || (allow_finished && game.finished?)
 			render json: {
 				success: false,
 				error: "Game is not in progress"
