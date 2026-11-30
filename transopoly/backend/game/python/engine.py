@@ -6,7 +6,7 @@
 #    By: rpadasia <ryanpadasian@gmail.com>          +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/09/14 14:28:44 by alechin           #+#    #+#              #
-#    Updated: 2026/11/18 20:49:26 by rpadasia         ###   ########.fr        #
+#    Updated: 2026/11/27 23:26:44 by rpadasia         ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -75,68 +75,68 @@ class Player:
 		self.jailCards = []
 		self.bankrupt = False
 
-class PreGame:
-	# while in lobby
-	# when receive enter button, take user credentials and username (protect from sql injection), make a temp player, add to an array
-	# when every player currently joined presses 'ready' OR 4 players have been reached, then a countdown of 10 seconds happens then the game starts.
-	#if a player disconnects during this time, then everyone's no longer ready. if somebody clicks the button again (un-ready) everyone is no longer ready
-	def __init__(self):
-		self.players = []
-		self.readyPlayers = set()
-		self.started = False
+# class PreGame:
+# 	# while in lobby
+# 	# when receive enter button, take user credentials and username (protect from sql injection), make a temp player, add to an array
+# 	# when every player currently joined presses 'ready' OR 4 players have been reached, then a countdown of 10 seconds happens then the game starts.
+# 	#if a player disconnects during this time, then everyone's no longer ready. if somebody clicks the button again (un-ready) everyone is no longer ready
+# 	def __init__(self):
+# 		self.players = []
+# 		self.readyPlayers = set()
+# 		self.started = False
 
-	def	getTempPlayer(self, ID):
-		for p in self.players:
-			if p.playerId == ID:
-				return p
-		print ("[DEBUG] Player Not Found")
-		return None
+# 	def	getTempPlayer(self, ID):
+# 		for p in self.players:
+# 			if p.playerId == ID:
+# 				return p
+# 		print ("[DEBUG] Player Not Found")
+# 		return None
 
-	def tempPlayerJoin(self, ID, username):
-		if self.started:
-			return False
-		if len(self.players) >= 4:
-			return False
-		if self.getTempPlayer(ID) is not None:
-			return False
-		self.players.append(Player(ID, username))
-		return True
+# 	def tempPlayerJoin(self, ID, username):
+# 		if self.started:
+# 			return False
+# 		if len(self.players) >= 4:
+# 			return False
+# 		if self.getTempPlayer(ID) is not None:
+# 			return False
+# 		self.players.append(Player(ID, username))
+# 		return True
 
-	def tempPlayerLeft(self, ID):
-		target = self.getTempPlayer(ID)
-		if target is None:
-			return False
-		self.players.remove(target)
-		self.readyPlayers.clear()
-		return True
+# 	def tempPlayerLeft(self, ID):
+# 		target = self.getTempPlayer(ID)
+# 		if target is None:
+# 			return False
+# 		self.players.remove(target)
+# 		self.readyPlayers.clear()
+# 		return True
 
-	def setReady(self, ID):
-		player = self.getTempPlayer(ID)
-		if player is None:
-			return False
-		if ID in self.readyPlayers:
-			self.readyPlayers.remove(ID)
-		else:
-			self.readyPlayers.add(ID)
-		return True
+# 	def setReady(self, ID):
+# 		player = self.getTempPlayer(ID)
+# 		if player is None:
+# 			return False
+# 		if ID in self.readyPlayers:
+# 			self.readyPlayers.remove(ID)
+# 		else:
+# 			self.readyPlayers.add(ID)
+# 		return True
 
-	def allPlayerReady(self):
-		if len(self.players) == 0:
-			return False
-		return len(self.readyPlayers) == len(self.players)
+# 	def allPlayerReady(self):
+# 		if len(self.players) == 0:
+# 			return False
+# 		return len(self.readyPlayers) == len(self.players)
 
-	def canStart(self):
-		if len(self.players) < 2 or len(self.players) > 4:
-			return False
-		if len(self.players) == 4:
-			return True
-		return self.allPlayerReady()
+# 	def canStart(self):
+# 		if len(self.players) < 2 or len(self.players) > 4:
+# 			return False
+# 		if len(self.players) == 4:
+# 			return True
+# 		return self.allPlayerReady()
 
-	def startGame(self):
-		if not self.canStart():
-			return None
-		self.started = True
-		return self.players
+# 	def startGame(self):
+# 		if not self.canStart():
+# 			return None
+# 		self.started = True
+# 		return self.players
 
 	#ONCE REACHED WE"RE USING WEBSOCKETS, leaveGame and startGame on the website side
 	#we need to create an array of Player(class) by the time preGame ends to give to Game
@@ -518,15 +518,16 @@ class Game:
 	def rollNMove(self, playerId):
 		if self.gameOver:
 			raise GameError("The game is over.")
-		if self.hasRolled == True:
-			raise GameError("Already Rolled.")
-		if self.pendingAction is not None:
-			raise GameError("Resolve the pending action first.")
 		currentPlayer = self.players[self.currentTurnIndex]
 		if currentPlayer.playerId != playerId:
 			raise GameError("Not your turn.")
 		if currentPlayer.bankrupt:
 			raise GameError("YOU'RE BANKRUPT.")
+		if self.hasRolled == True:
+			raise GameError("Already Rolled.")
+		if self.pendingAction is not None:
+			raise GameError("Resolve the pending action first.")
+
 
 		if currentPlayer.inJail:
 			dice1 = random.randint(1, 6)

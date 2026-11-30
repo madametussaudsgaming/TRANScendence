@@ -1,0 +1,15 @@
+# Secrets
+.env
+**/.env
+!**/.env.example
+
+# Python
+__pycache__/
+*.pyc
+
+# Rails runtime files (caches, logs, pids) – regenerated automatically
+transopoly/backend/api/tmp/*
+transopoly/backend/api/config/master.key
+transopoly/backend/api/log/*
+!transopoly/backend/api/tmp/.keep
+!transopoly/backend/api/log/.keep
