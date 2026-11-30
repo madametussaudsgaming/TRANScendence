@@ -24,4 +24,10 @@ class GameSession < ApplicationRecord
 	def full?
 		players.count >= 4
 	end
+
+	def can_start?
+		count = game_session_players.count
+		return false unless count.between?(2, 4)
+		count == 4 || game_session_players.where(ready: false).none?
+	end
 end

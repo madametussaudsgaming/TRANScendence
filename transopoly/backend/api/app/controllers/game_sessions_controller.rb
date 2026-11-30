@@ -74,8 +74,24 @@ class GameSessionsController < ApplicationController
 			}
 		end
 	end
-	
+
 	# player_id is our databases version of the players seat number
+	def ready
+		game = GameSession.find(params[:id])
+		return unless require_player(game)
+
+		game.with_lock do
+			unless game.waiting?
+				return render json: { success: false, error: "Game has already started" },
+					status: :unprocessable_content
+			end
+
+			player = game.game_session_players.find_by!(user_id: current_user.id)
+			player.update!(ready: !player.ready)
+			render json: { success: true, ready: player.ready, canStart: game.can_start? }
+		end
+	end
+
 
 	def leave
 		game = GameSession.find(params[:id])
@@ -96,8 +112,10 @@ class GameSessionsController < ApplicationController
 			}, status: :unprocessable_content
 		end
 
-		player = game.game_session_players.find_by(user_id: current_user.id)
-		player.destroy!
+		game.with_lock do
+			game.game_session_players.find_by!(user_id: current_user.id).destroy!
+			game.game_session_players.update_all(ready: false)
+		end
 		render json: {
 			success: true
 		}
@@ -122,8 +140,12 @@ class GameSessionsController < ApplicationController
 			}
 			#sent to pythone engine, uses playerId
 			end
-			if players.size < 2
-				return render json: { success: false, error: "Need at least 2 players" }, status: :unprocessable_content
+
+			unless game.can_start?
+				return render json: {
+					success: false,
+					error: "Need 2–4 players and everyone ready (or 4 players)"
+				}, status: :unprocessable_content
 			end
 
 			python_game_id = "game-#{game.id}-#{SecureRandom.hex(4)}"
