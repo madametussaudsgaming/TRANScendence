@@ -11,6 +11,7 @@ Rails.application.routes.draw do
       post  :start
       post  :play
       get   :state
+      post  :ready
     end
   end
   resources :users, only: [:create]
