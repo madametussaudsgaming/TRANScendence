@@ -13,3 +13,6 @@ transopoly/backend/api/config/master.key
 transopoly/backend/api/log/*
 !transopoly/backend/api/tmp/.keep
 !transopoly/backend/api/log/.keep
+
+*.jar
+.vscode
