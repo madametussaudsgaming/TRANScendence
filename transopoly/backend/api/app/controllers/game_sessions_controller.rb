@@ -262,13 +262,13 @@ class GameSessionsController < ApplicationController
 
 	private
 
-	ENGINE_GONE = ["The game is over.", "Game not found"].freeze
+	ENGINE_GONE_POSSIBILITIES = ["The game is over.", "Game not found"].freeze
 
 	def sync_finished(game, result)
 		state = result["state"]
 		if state.is_a?(Hash) && state["gameOver"]
 			game.finish!(state["winnerId"])
-		elsif !result["success"] && ENGINE_GONE.include?(result["error"])
+		elsif !result["success"] && ENGINE_GONE_POSSIBILITIES.include?(result["error"])
 			game.finish!
 		end
 	end
