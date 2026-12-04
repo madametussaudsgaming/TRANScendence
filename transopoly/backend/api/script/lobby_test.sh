@@ -9,7 +9,7 @@ r() { echo "--- $1"; shift; curl -s -w " [HTTP %{http_code}]\n" "$@"; echo; }
 
 for u in a b c; do
   curl -s -o /dev/null -XPOST $B/users -H "$J" \
-    -d "{\"email\":\"$u$S@x.com\",\"password\":\"pw123456\",\"password_confirmation\":\"pw123456\"}"
+    -d "{\"email\":\"$u$S@x.com\",\"username\":\"$u$S\",\"password\":\"pw123456\",\"password_confirmation\":\"pw123456\"}"
   curl -s -o /dev/null -c $DIR/$u.jar -XPOST $B/login -H "$J" \
     -d "{\"email\":\"$u$S@x.com\",\"password\":\"pw123456\"}"
 done

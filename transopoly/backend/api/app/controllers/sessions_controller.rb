@@ -8,7 +8,8 @@ class SessionsController < ApplicationController
 				success: true,
 				user: {
 					id: user.id,
-					email: user.email
+					email: user.email,
+					username: user.username
 				}
 			}
 		else
