@@ -2,6 +2,7 @@ class UsersController < ApplicationController
 	def create
 		user = User.new(
 			email: params[:email],
+			username: params[:username],
 			password: params[:password],
 			password_confirmation: params[:password_confirmation]
 		)
@@ -10,7 +11,8 @@ class UsersController < ApplicationController
 				success: true,
 				user: {
 					id: user.id,
-					email: user.email
+					email: user.email,
+					username: user.username
 				}
 			}, status: :created
 		else

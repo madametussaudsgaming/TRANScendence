@@ -32,7 +32,7 @@ check() {
 declare -A UID_OF
 for u in a b c d; do
   UID_OF[$u]=$(curl -s -XPOST $B/users -H "$J" \
-    -d "{\"email\":\"$u$S@x.com\",\"password\":\"$PW\",\"password_confirmation\":\"$PW\"}" \
+    -d "{\"email\":\"$u$S@x.com\",\"username\":\"$u$S\",\"password\":\"$PW\",\"password_confirmation\":\"$PW\"}" \
     | python3 -c 'import sys,json;print(json.load(sys.stdin)["user"]["id"])')
   curl -s -o /dev/null -c "$DIR/$u.jar" -XPOST $B/login -H "$J" \
     -d "{\"email\":\"$u$S@x.com\",\"password\":\"$PW\"}"

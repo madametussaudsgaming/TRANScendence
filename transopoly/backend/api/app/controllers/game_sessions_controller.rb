@@ -12,8 +12,8 @@ class GameSessionsController < ApplicationController
 			hostId: game.host_id,
 			winnerId: game.winner_id,
 			canStart: game.can_start?,
-			players: game.game_session_players.order(:player_id).map { |p|
-				{ userId: p.user_id, playerId: p.player_id, email: p.user.email, ready: p.ready }
+			players: game.game_session_players.includes(:user).order(:player_id).map { |p|
+				{ userId: p.user_id, playerId: p.player_id, username: p.user.username, ready: p.ready }
 			}
 		}
 	end
@@ -164,7 +164,7 @@ class GameSessionsController < ApplicationController
 			seats = game.game_session_players
 			{
 				id: game.id,
-				host: game.host.email,
+				host: game.host.username,
 				playerCount: seats.size,
 				full: seats.size >= 4,
 				joined: seats.any? { |p| p.user_id == current_user.id }
@@ -184,20 +184,17 @@ class GameSessionsController < ApplicationController
 				}, status: :unprocessable_content
 			end
 
-
-			players = game.game_session_players.map do |player| {
-				playerId: player.player_id,
-				name: player.user.email
-			}
-			#sent to pythone engine, uses playerId
-			end
-
 			unless game.can_start?
 				return render json: {
 					success: false,
 					error: "Need 2–4 players and everyone ready (or 4 players)"
 				}, status: :unprocessable_content
 			end
+
+			players = game.game_session_players.includes(:user).order(:player_id).map do |player|
+				{ playerId: player.player_id, name: player.user.username }
+			end
+			# sends to python side, uses pythonId
 
 			python_game_id = "game-#{game.id}-#{SecureRandom.hex(4)}"
 			result = PythonGameClient.new.create_game(python_game_id, players)
