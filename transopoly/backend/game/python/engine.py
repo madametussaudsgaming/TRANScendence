@@ -6,7 +6,7 @@
 #    By: rpadasia <ryanpadasian@gmail.com>          +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/09/14 14:28:44 by alechin           #+#    #+#              #
-#    Updated: 2026/12/04 17:33:17 by rpadasia         ###   ########.fr        #
+#    Updated: 2026/12/04 17:56:32 by rpadasia         ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -44,7 +44,8 @@ ACTIONS = {
 	"acceptTrade":		"acceptTrade",
 	"rejectTrade":		"rejectTrade",
 	"cancelTrade":		"cancelTrade",
-	"unmortgage":		"unmortgage"
+	"unmortgage":		"unmortgage",
+	"resign":			"resign"
 	}
 
 JAIL_POSITION = 10
@@ -287,15 +288,25 @@ class Game:
 		if state["activeBidders"][0] != playerId:
 			return False
 		state["activeBidders"].pop(0)
-		if len(state["activeBidders"]) == 0:
-			return self.finishAuction()
-		if len(state["activeBidders"]) == 1 and state["activeBidders"][0] == state["highestBidder"]:
-			return self.finishAuction()
+		ended = self.checkAuctionEnd()
+		if ended is not None:
+			return ended
 		return {
 			"type": "player_passed",
 			"playerId": playerId,
 			"currentBidder": state["activeBidders"][0]
 		}
+
+	# ends the auction if nobody is left, or only the highest bidder is; None means it carries on
+	def checkAuctionEnd(self):
+		state = self.auctionState
+		bidders = state["activeBidders"]
+
+		if len(bidders) == 0:
+			return self.finishAuction()
+		if len(bidders) == 1 and bidders[0] == state["highestBidder"]:
+			return self.finishAuction()
+		return None
 
 	def finishAuction(self):
 		state = self.auctionState
@@ -854,7 +865,7 @@ class Game:
 
 	def declareBankruptcy(self, playerId):
 		player = self.getPlayer(playerId)
-		if not player:
+		if player is None or player.bankrupt:
 			return False
 		debt = self.pendingAction
 
@@ -864,28 +875,37 @@ class Game:
 			return False
 		if player.money >= debt["amount"]:
 			return False
+		# a player must sell every house and mortgage everything before going bankrupt
 		for position in player.properties:
 			tile = self.board[position]
 			if isinstance(tile, PropertyTile) and tile.houses > 0:
 				return False
-		for position in player.properties:
-			tile = self.board[position]
 			if hasattr(tile, "mortgaged") and not tile.mortgaged:
 				return False
-		player = self.getPlayer(playerId)
-
-		if player is None or player.bankrupt:
-			return False
-		if player.money >= debt["amount"]:
-			return False
 		creditorId = debt["creditorId"]
 		creditor = self.getPlayer(creditorId) if creditorId is not None else None
 
 		if creditorId is not None and creditor is None:
 			return False
+		# clear the debt first: promoteQueuedDebt inside eliminatePlayer only runs when nothing is pending
+		self.pendingAction = None
+		winner = self.eliminatePlayer(player, creditor)
+		return {
+			"type": "bankruptcy",
+			"playerId": playerId,
+			"creditorId": creditorId,
+			"winner": winner
+		}
+
+	# removes a player from the game: assets go to creditor (a Player) or to the bank (None)
+	# the caller must clear the player's own pendingAction first
+	def eliminatePlayer(self, player, creditor):
 		for position in list(player.properties):
 			tile = self.board[position]
 
+			# buildings never change hands: the new owner (or the bank) gets the bare tile
+			if isinstance(tile, PropertyTile):
+				tile.houses = 0
 			if creditor is not None:
 				tile.owner = creditor
 				creditor.properties.append(position)
@@ -893,7 +913,6 @@ class Game:
 				tile.owner = None
 				tile.mortgaged = False
 			player.properties.remove(position)
-		player.bankrupt = True
 		if creditor is not None:
 			creditor.money += player.money
 		player.money = 0
@@ -908,21 +927,60 @@ class Game:
 		self.tradeOffers = {
 			tradeId: trade
 			for tradeId, trade in self.tradeOffers.items()
-			if playerId not in (trade["fromPlayerId"], trade["toPlayerId"])
+			if player.playerId not in (trade["fromPlayerId"], trade["toPlayerId"])
 		}
-		self.pendingAction = None
+		player.bankrupt = True
 		winner = self.checkGameOver()
 		self.promoteQueuedDebt()
 		# a bankrupt player can't roll or end their turn, so pass it on for them
-		if not self.gameOver and self.players[self.currentTurnIndex] == player:
+		if not self.gameOver and self.players[self.currentTurnIndex] is player:
 			self.advanceTurn()
+		return winner
 
+	# DEFINITLY NEED TO REVISE THISE ONE
+	def resign(self, playerId):
+		player = self.getPlayer(playerId)
+		if player is None or player.bankrupt:
+			return False
+		action = self.pendingAction
 
+		# their own debt to a player: that player takes everything; otherwise the bank does
+		creditor = None
+		if action is not None and action["type"] == "debt" and action["playerId"] == playerId:
+			if action["creditorId"] is not None:
+				creditor = self.getPlayer(action["creditorId"])
+		creditorId = creditor.playerId if creditor is not None else None
+		# drop only THEIR purchase or debt; an auction or another player's debt stays
+		if action is not None and action.get("playerId") == playerId:
+			self.pendingAction = None
+		# money owed TO them now goes to the bank instead of a player who has left
+		pending = self.pendingAction
+		if pending is not None and pending["type"] == "debt" and pending["creditorId"] == playerId:
+			pending["creditorId"] = None
+		for debt in self.debtQueue:
+			if debt["creditorId"] == playerId:
+				debt["creditorId"] = None
+		winner = self.eliminatePlayer(player, creditor)
+		auctionResult = None
+		state = self.auctionState
+		if state is not None:
+			if self.gameOver:
+				self.auctionState = None
+				self.pendingAction = None
+			else:
+				if playerId in state["activeBidders"]:
+					state["activeBidders"].remove(playerId)
+				# their bid can't be paid, so bidding starts over for whoever is left
+				if state["highestBidder"] == playerId:
+					state["highestBidder"] = None
+					state["currentBid"] = 0
+				auctionResult = self.checkAuctionEnd()
 		return {
-			"type": "bankruptcy",
+			"type": "resign",
 			"playerId": playerId,
 			"creditorId": creditorId,
-			"winner": winner
+			"winner": winner,
+			"auction": auctionResult
 		}
 
 	def checkGameOver(self):

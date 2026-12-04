@@ -38,7 +38,8 @@ class ActionRequest(BaseModel):
 		"acceptTrade",
 		"rejectTrade",
 		"cancelTrade",
-		"unmortgage"
+		"unmortgage",
+		"resign"
 	]
 	position: Optional[int] = None
 	amount: Optional[int] = None
