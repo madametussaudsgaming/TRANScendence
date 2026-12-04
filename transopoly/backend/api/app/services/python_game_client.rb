@@ -5,6 +5,9 @@ require "json"
 # string keys and always has a "success" key, even when the engine is down,
 # so controllers can just check result["success"].
 class PythonGameClient
+	ENGINE_UNAVAILABLE = "engine_unavailable"
+	ENGINE_REJECTED    = "engine_rejected"
+
 	BASE_URL = ENV.fetch("PYTHON_GAME_SERVER_URL", "http://game:8000")
 	OPEN_TIMEOUT = 2 # seconds to wait for the connection
 	READ_TIMEOUT = 5 # seconds to wait for the answer
@@ -51,6 +54,7 @@ class PythonGameClient
 		unless response.is_a?(Net::HTTPSuccess)
 			return {
 				"success" => false,
+				"code" => ENGINE_REJECTED,
 				"error" => "Engine rejected request (HTTP #{response.code})",
 				"details" => parsed
 			}
@@ -60,6 +64,6 @@ class PythonGameClient
 		parsed.is_a?(Hash) ? { "success" => true }.merge(parsed) : { "success" => true, "data" => parsed }
 	rescue *NETWORK_ERRORS => e
 		Rails.logger.error("[PythonGameClient] #{method.upcase} #{path} failed: #{e.class}: #{e.message}")
-		{ "success" => false, "error" => "Game engine unavailable" }
+		{ "success" => false, "code" => ENGINE_UNAVAILABLE, "error" => "Game engine unavailable" }
 	end
 end
