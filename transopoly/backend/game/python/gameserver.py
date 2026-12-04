@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 from board import loadBoard
-from engine import GameServer, Player
+from engine import GameServer, Player, ErrorCode
 from typing import Literal, Optional
 
 
@@ -75,10 +75,7 @@ def createGame(request: CreateGameRequest):
 	board = loadBoard("board.json")
 	success = server.createGame(request.gameId, players, board)
 	if not success:
-		return {
-			"success": False,
-			"error": "Game already exists"
-		}
+		return server.fail(ErrorCode.GAME_EXISTS, "Game already exists")
 	return {
 		"success": True,
 		"gameId": request.gameId

@@ -6,7 +6,7 @@
 #    By: rpadasia <ryanpadasian@gmail.com>          +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/09/14 14:28:44 by alechin           #+#    #+#              #
-#    Updated: 2026/11/27 23:26:44 by rpadasia         ###   ########.fr        #
+#    Updated: 2026/12/04 17:33:17 by rpadasia         ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -53,8 +53,24 @@ MAX_JAIL_TURNS = 3
 MAX_DOUBLES = 3
 PASS_GO_YEEHAW = 200
 
+# Stable error codes. Rails and React branch on these; the message is only for display.
+class ErrorCode:
+	GAME_NOT_FOUND		= "game_not_found"
+	GAME_EXISTS			= "game_exists"
+	GAME_OVER			= "game_over"
+	PLAYER_NOT_FOUND	= "player_not_found"
+	UNKNOWN_ACTION		= "unknown_action"
+	MISSING_FIELDS		= "missing_fields"
+	NOT_ALLOWED			= "not_allowed" # generic: method returned False
+	NOT_YOUR_TURN		= "not_your_turn"
+	PLAYER_BANKRUPT		= "player_bankrupt"
+	ALREADY_ROLLED		= "already_rolled"
+	PENDING_ACTION		= "pending_action"
+
 class GameError(Exception):
-    pass
+	def __init__(self, code, message):
+		super().__init__(message)
+		self.code = code
 
 
 # ----------------------
@@ -74,72 +90,6 @@ class Player:
 		# the actual jail cards held, kept in sync with getOutOfJailCards so they can go back to their deck
 		self.jailCards = []
 		self.bankrupt = False
-
-# class PreGame:
-# 	# while in lobby
-# 	# when receive enter button, take user credentials and username (protect from sql injection), make a temp player, add to an array
-# 	# when every player currently joined presses 'ready' OR 4 players have been reached, then a countdown of 10 seconds happens then the game starts.
-# 	#if a player disconnects during this time, then everyone's no longer ready. if somebody clicks the button again (un-ready) everyone is no longer ready
-# 	def __init__(self):
-# 		self.players = []
-# 		self.readyPlayers = set()
-# 		self.started = False
-
-# 	def	getTempPlayer(self, ID):
-# 		for p in self.players:
-# 			if p.playerId == ID:
-# 				return p
-# 		print ("[DEBUG] Player Not Found")
-# 		return None
-
-# 	def tempPlayerJoin(self, ID, username):
-# 		if self.started:
-# 			return False
-# 		if len(self.players) >= 4:
-# 			return False
-# 		if self.getTempPlayer(ID) is not None:
-# 			return False
-# 		self.players.append(Player(ID, username))
-# 		return True
-
-# 	def tempPlayerLeft(self, ID):
-# 		target = self.getTempPlayer(ID)
-# 		if target is None:
-# 			return False
-# 		self.players.remove(target)
-# 		self.readyPlayers.clear()
-# 		return True
-
-# 	def setReady(self, ID):
-# 		player = self.getTempPlayer(ID)
-# 		if player is None:
-# 			return False
-# 		if ID in self.readyPlayers:
-# 			self.readyPlayers.remove(ID)
-# 		else:
-# 			self.readyPlayers.add(ID)
-# 		return True
-
-# 	def allPlayerReady(self):
-# 		if len(self.players) == 0:
-# 			return False
-# 		return len(self.readyPlayers) == len(self.players)
-
-# 	def canStart(self):
-# 		if len(self.players) < 2 or len(self.players) > 4:
-# 			return False
-# 		if len(self.players) == 4:
-# 			return True
-# 		return self.allPlayerReady()
-
-# 	def startGame(self):
-# 		if not self.canStart():
-# 			return None
-# 		self.started = True
-# 		return self.players
-
-	#ONCE REACHED WE"RE USING WEBSOCKETS, leaveGame and startGame on the website side
-	#we need to create an array of Player(class) by the time preGame ends to give to Game
 
 # ----------------------
 # GAME
@@ -517,16 +467,16 @@ class Game:
 
 	def rollNMove(self, playerId):
 		if self.gameOver:
-			raise GameError("The game is over.")
+			raise GameError(ErrorCode.GAME_OVER, "The game is over.")
 		currentPlayer = self.players[self.currentTurnIndex]
 		if currentPlayer.playerId != playerId:
-			raise GameError("Not your turn.")
+			raise GameError(ErrorCode.NOT_YOUR_TURN, "Not your turn.")
 		if currentPlayer.bankrupt:
-			raise GameError("YOU'RE BANKRUPT.")
+			raise GameError(ErrorCode.PLAYER_BANKRUPT, "YOU'RE BANKRUPT.")
 		if self.hasRolled == True:
-			raise GameError("Already Rolled.")
+			raise GameError(ErrorCode.ALREADY_ROLLED, "Already Rolled.")
 		if self.pendingAction is not None:
-			raise GameError("Resolve the pending action first.")
+			raise GameError(ErrorCode.PENDING_ACTION, "Resolve the pending action first.")
 
 
 		if currentPlayer.inJail:
@@ -727,7 +677,7 @@ class Game:
 			return False
 		# a purchase, auction or debt must be settled before the turn can pass
 		if self.pendingAction is not None:
-			raise GameError("Resolve the pending action first.")
+			raise GameError(ErrorCode.PENDING_ACTION, "Resolve the pending action first.")
 		currentPlayer = self.players[self.currentTurnIndex]
 		if currentPlayer.playerId != playerId:
 			return False
@@ -1209,25 +1159,24 @@ class Game:
 		}
 #we use getattr because we might want the actual value not just booleans, nobody should know the state of the decks except ME (cheat modes)
 
+
 class GameServer:
 	def __init__(self):
 		self.games = {}
+
+	@staticmethod
+	def fail(code, message):
+		return {"success": False, "code": code, "error": message}
 
 	def getState(self, gameId, playerId):
 		game = self.getGame(gameId)
 
 		if game is None:
-			return {
-				"success": False,
-				"error": "Game not found"
-			}
+			return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
 
 		state = game.getState(playerId)
 		if state is None:
-			return {
-				"success": False,
-				"error": "Player not found"
-			}
+			return self.fail(ErrorCode.PLAYER_NOT_FOUND, "Player not found")
 		return {
 			"success": True,
 			"state": state
@@ -1245,12 +1194,12 @@ class GameServer:
 	def act(self, gameId, playerId, action, **params):
 		game = self.getGame(gameId)
 		if game is None:
-			return {"success": False, "error": "Game not found"}
+			return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
 		if game.gameOver:
-			return {"success": False, "error": "The game is over."}
+			return self.fail(ErrorCode.GAME_OVER, "The game is over.")
 		methodName = ACTIONS.get(action)
 		if methodName is None:
-			return {"success": False, "error": f"Unknown action '{action}'"}
+			return self.fail(ErrorCode.UNKNOWN_ACTION, f"Unknown action '{action}'")
 		method = getattr(game, methodName)
 		# only forward the fields this method takes, so a stray field (e.g. tradeId on roll) is ignored
 		accepted = inspect.signature(method).parameters
@@ -1260,11 +1209,11 @@ class GameServer:
 			inspect.signature(method).bind(playerId, **params)
 			#drops unnecssary stuff, returns "missing fields' if requirements arent sent
 		except TypeError:
-			return {"success": False, "error": f"Missing fields for '{action}'"}
+			return self.fail(ErrorCode.MISSING_FIELDS, f"Missing fields for '{action}'")
 		try:
 			result = method(playerId, **params)
 			if result is False:
-				return {"success": False, "error": f"Cannot {action} right now"}
+				return self.fail(ErrorCode.NOT_ALLOWED, f"Cannot {action} right now")
 			return {"success": True, "result": result, "state": game.getState(playerId)}
 		except GameError as e:
-			return {"success": False, "error": str(e)}
+			return self.fail(e.code, str(e))

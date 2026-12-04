@@ -194,8 +194,7 @@ class GameSessionsController < ApplicationController
 			players = game.game_session_players.includes(:user).order(:player_id).map do |player|
 				{ playerId: player.player_id, name: player.user.username }
 			end
-			# sends to python side, uses pythonId
-
+			# sent to the engine, keyed by seat (playerId)
 			python_game_id = "game-#{game.id}-#{SecureRandom.hex(4)}"
 			result = PythonGameClient.new.create_game(python_game_id, players)
 			unless result["success"]
@@ -259,13 +258,13 @@ class GameSessionsController < ApplicationController
 
 	private
 
-	ENGINE_GONE_POSSIBILITIES = ["The game is over.", "Game not found"].freeze
+	ENGINE_GONE_CODES = %w[game_over game_not_found].freeze
 
 	def sync_finished(game, result)
 		state = result["state"]
 		if state.is_a?(Hash) && state["gameOver"]
 			game.finish!(state["winnerId"])
-		elsif !result["success"] && ENGINE_GONE_POSSIBILITIES.include?(result["error"])
+		elsif !result["success"] && ENGINE_GONE_CODES.include?(result["code"])
 			game.finish!
 		end
 	end
@@ -288,6 +287,6 @@ class GameSessionsController < ApplicationController
 
 	def engine_status(result)
 		return :ok if result["success"]
-		result["error"] == "Game engine unavailable" ? :bad_gateway : :unprocessable_content
+		result["code"] == PythonGameClient::ENGINE_UNAVAILABLE ? :bad_gateway : :unprocessable_content
 	end
 end
