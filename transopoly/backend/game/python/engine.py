@@ -6,13 +6,16 @@
 #    By: rpadasia <ryanpadasian@gmail.com>          +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/09/14 14:28:44 by alechin           #+#    #+#              #
-#    Updated: 2026/12/04 17:56:32 by rpadasia         ###   ########.fr        #
+#    Updated: 2026/12/06 18:56:31 by rpadasia         ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
 import inspect
+import logging
 import random
 import card
+
+log = logging.getLogger("transopoly.engine")
 
 from tile import (
 	PropertyTile,
@@ -67,6 +70,8 @@ class ErrorCode:
 	PLAYER_BANKRUPT		= "player_bankrupt"
 	ALREADY_ROLLED		= "already_rolled"
 	PENDING_ACTION		= "pending_action"
+	INTERNAL_ERROR		= "internal_error"	# engine bug, caught in act
+	INVALID_PLAYERS		= "invalid_players"	# createGame: fewer than 2 or duplicate ids
 
 class GameError(Exception):
 	def __init__(self, code, message):
@@ -386,13 +391,13 @@ class Game:
 			return diceTotal * multiplier
 		return 0
 
-	def payPendingTax(self, playerId):
-		action = self.pendingAction
+	# def payPendingTax(self, playerId):
+	# 	action = self.pendingAction
 
-		if action is None or action["type"] != "debt":
-			return False
-		if action["playerId"] != playerId:
-			return False
+	# 	if action is None or action["type"] != "debt":
+	# 		return False
+	# 	if action["playerId"] != playerId:
+	# 		return False
 
 
 	def resolveTile(self, playerId, diceTotal=None):
@@ -663,8 +668,6 @@ class Game:
 			return False
 		if tile.mortgaged:
 			return False
-		if any(t.mortgaged for t in group):
-			return False
 		if player.money < tile.houseCost:
 			return False
 		if not self.hasColorSet(player, tile.group):
@@ -674,6 +677,8 @@ class Game:
 			if isinstance(t, PropertyTile)
 				and t.group == tile.group
 		]
+		if any(t.mortgaged for t in group):
+					return False
 		if tile.houses > min(t.houses for t in group):
 			return False
 
@@ -683,15 +688,15 @@ class Game:
 
 	def endTurn(self, playerId):
 		if self.gameOver:
-			return False
-		if self.hasRolled != True:
+			raise GameError(ErrorCode.GAME_OVER, "The game is over.")
+		currentPlayer = self.players[self.currentTurnIndex]
+		if currentPlayer.playerId != playerId:
+			raise GameError(ErrorCode.NOT_YOUR_TURN, "Not your turn.")
+		if not self.hasRolled:
 			return False
 		# a purchase, auction or debt must be settled before the turn can pass
 		if self.pendingAction is not None:
 			raise GameError(ErrorCode.PENDING_ACTION, "Resolve the pending action first.")
-		currentPlayer = self.players[self.currentTurnIndex]
-		if currentPlayer.playerId != playerId:
-			return False
 		self.advanceTurn()
 		return True
 
@@ -929,6 +934,13 @@ class Game:
 			for tradeId, trade in self.tradeOffers.items()
 			if player.playerId not in (trade["fromPlayerId"], trade["toPlayerId"])
 		}
+		# money owed TO them now goes to the bank instead of a player who has left
+		pending = self.pendingAction
+		if pending is not None and pending["type"] == "debt" and pending["creditorId"] == player.playerId:
+			pending["creditorId"] = None
+		for debt in self.debtQueue:
+			if debt["creditorId"] == player.playerId:
+				debt["creditorId"] = None
 		player.bankrupt = True
 		winner = self.checkGameOver()
 		self.promoteQueuedDebt()
@@ -953,13 +965,6 @@ class Game:
 		# drop only THEIR purchase or debt; an auction or another player's debt stays
 		if action is not None and action.get("playerId") == playerId:
 			self.pendingAction = None
-		# money owed TO them now goes to the bank instead of a player who has left
-		pending = self.pendingAction
-		if pending is not None and pending["type"] == "debt" and pending["creditorId"] == playerId:
-			pending["creditorId"] = None
-		for debt in self.debtQueue:
-			if debt["creditorId"] == playerId:
-				debt["creditorId"] = None
 		winner = self.eliminatePlayer(player, creditor)
 		auctionResult = None
 		state = self.auctionState
@@ -1255,6 +1260,8 @@ class GameServer:
 			return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
 		if game.gameOver:
 			return self.fail(ErrorCode.GAME_OVER, "The game is over.")
+		if game.getPlayer(playerId) is None:
+			return self.fail(ErrorCode.PLAYER_NOT_FOUND, "Player not found")
 		methodName = ACTIONS.get(action)
 		if methodName is None:
 			return self.fail(ErrorCode.UNKNOWN_ACTION, f"Unknown action '{action}'")
@@ -1270,8 +1277,13 @@ class GameServer:
 			return self.fail(ErrorCode.MISSING_FIELDS, f"Missing fields for '{action}'")
 		try:
 			result = method(playerId, **params)
-			if result is False:
-				return self.fail(ErrorCode.NOT_ALLOWED, f"Cannot {action} right now")
-			return {"success": True, "result": result, "state": game.getState(playerId)}
 		except GameError as e:
 			return self.fail(e.code, str(e))
+		except Exception:
+			# engine bug: log it and answer cleanly instead of a 500
+			# note: the game may be left half-changed by the failed method
+			log.exception("action %s failed in game %s", action, gameId)
+			return self.fail(ErrorCode.INTERNAL_ERROR, "Internal error")
+		if result is False:
+			return self.fail(ErrorCode.NOT_ALLOWED, f"Cannot {action} right now")
+		return {"success": True, "result": result, "state": game.getState(playerId)}

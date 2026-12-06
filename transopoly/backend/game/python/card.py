@@ -6,7 +6,7 @@
 #    By: rpadasia <ryanpadasian@gmail.com>          +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/09/14 13:58:25 by alechin           #+#    #+#              #
-#    Updated: 2026/11/08 15:08:50 by rpadasia         ###   ########.fr        #
+#    Updated: 2026/12/06 18:22:57 by rpadasia         ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -17,10 +17,9 @@ import random
 # CARDS
 # ------------------------
 
-# REMINDER - FILL [x] with ACTUAL PROPERTY
 
 CHANCE_CARDS = [
-	{ "id": "c_adv",    "text": "Advance to Mayfair", "action": "moveTo", "position": 39 },
+	{ "id": "c_adv",    "text": "Advance to Boardwalk", "action": "moveTo", "position": 39 },
 	{ "id": "c_go",    "text": "Advance to Go (Collect M200)", "action": "moveTo", "position": 0 },
 	{ "id": "c_back3", "text": "Go back 3 spaces",             "action": "moveBy", "steps": -3 },
 	{ "id": "c_tax",   "text": "Pay a poor tax of M15",        "action": "pay",    "amount": 15 },

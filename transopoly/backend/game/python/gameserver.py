@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from pydantic import BaseModel
 from board import loadBoard
@@ -7,6 +9,9 @@ from typing import Literal, Optional
 
 app = FastAPI()
 server = GameServer()
+
+# board.json sits next to this file, whatever directory the server is started from
+BOARD_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "board.json")
 
 class PlayerData(BaseModel):
 	playerId: int
@@ -69,11 +74,16 @@ ACTION_PARAMS = (
 
 @app.post("/games")
 def createGame(request: CreateGameRequest):
+	ids = [p.playerId for p in request.players]
+	if len(ids) < 2:
+		return server.fail(ErrorCode.INVALID_PLAYERS, "At least 2 players required")
+	if len(ids) != len(set(ids)):
+		return server.fail(ErrorCode.INVALID_PLAYERS, "Duplicate playerId")
 	players = [
 		Player(player.playerId, player.name)
 		for player in request.players
 	]
-	board = loadBoard("board.json")
+	board = loadBoard(BOARD_PATH)
 	success = server.createGame(request.gameId, players, board)
 	if not success:
 		return server.fail(ErrorCode.GAME_EXISTS, "Game already exists")
