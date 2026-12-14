@@ -3,10 +3,10 @@
 #                                                         :::      ::::::::    #
 #    engine.py                                          :+:      :+:    :+:    #
 #                                                     +:+ +:+         +:+      #
-#    By: rpadasia <ryanpadasian@gmail.com>          +#+  +:+       +#+         #
+#    By: keteo <keteo@student.42kl.edu.my>          +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/09/14 14:28:44 by alechin           #+#    #+#              #
-#    Updated: 2026/12/06 18:56:31 by rpadasia         ###   ########.fr        #
+#    Updated: 2026/12/14 20:41:04 by keteo            ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -84,9 +84,11 @@ class GameError(Exception):
 # ----------------------
 
 class Player:
-	def __init__(self, playerId, name):
+	def __init__(self, playerId, name, isBot=False, difficulty=None):
 		self.playerId = playerId
 		self.name = name
+		self.isBot=isBot
+		self.difficulty=difficulty
 		self.position = 0
 		self.money = 1500
 		self.properties = []
@@ -1184,6 +1186,8 @@ class Game:
 			"player": {
 				"id": player.playerId,
 				"name": player.name,
+				"isBot": player.isBot,
+				"difficulty": player.difficulty,
 				"position": player.position,
 				"money": player.money,
 				"properties": player.properties,
@@ -1196,6 +1200,8 @@ class Game:
 				{
 					"id": p.playerId,
 					"name": p.name,
+					"isBot": p.isBot,
+					"difficulty": p.difficulty,
 					"position": p.position,
 					"money": p.money,
 					"bankrupt": p.bankrupt,

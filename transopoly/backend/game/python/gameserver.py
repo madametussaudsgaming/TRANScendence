@@ -17,9 +17,15 @@ class PlayerData(BaseModel):
 	playerId: int
 	name: str
 
+#This is to distinguish between actual players and bots
+class BotData(BaseModel):
+    name: str
+    difficulty: Literal["easy", "normal", "hard"] = "normal"
+
 class CreateGameRequest(BaseModel):
 	gameId: str
 	players: list[PlayerData]
+	bots: list[BotData] = []
 
 # class RollRequest(BaseModel):
 # 	playerId: int
@@ -75,7 +81,7 @@ ACTION_PARAMS = (
 @app.post("/games")
 def createGame(request: CreateGameRequest):
 	ids = [p.playerId for p in request.players]
-	if len(ids) < 2:
+	if len(ids) + len(request.bots) < 2:
 		return server.fail(ErrorCode.INVALID_PLAYERS, "At least 2 players required")
 	if len(ids) != len(set(ids)):
 		return server.fail(ErrorCode.INVALID_PLAYERS, "Duplicate playerId")
@@ -83,6 +89,19 @@ def createGame(request: CreateGameRequest):
 		Player(player.playerId, player.name)
 		for player in request.players
 	]
+	used_ids = set(ids)
+	next_player_id = 1
+	for bot in request.bots:
+		while next_player_id in used_ids:
+			next_player_id += 1
+		players.append(Player(
+			next_player_id,
+			bot.name,
+			isBot=True,
+			difficulty=bot.difficulty,
+		))
+		used_ids.add(next_player_id)
+		next_player_id += 1
 	board = loadBoard(BOARD_PATH)
 	success = server.createGame(request.gameId, players, board)
 	if not success:
@@ -117,3 +136,18 @@ async def doAction(gameId: str, req: ActionRequest):
 @app.get("/games/{gameId}/state/{playerId}")
 def getGameState(gameId: str, playerId: int):
     return server.getState(gameId, playerId)
+
+@app.get("/games/{gameId}/players")
+def getPlayers(gameId: str):
+    players = server.getPlayers(gameId)
+    return [
+        {
+            "playerId": p.playerId,
+            "name": p.name,
+            "isBot": p.isBot,
+            "difficulty": p.difficulty,
+        }
+        for p in players
+    ]
+
+
