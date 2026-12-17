@@ -40,11 +40,14 @@ def newDeck(template, deckName):
 	random.shuffle(deck)
 	return deck
 
+# returns None when deck and discard are both empty (every card is a jail card someone is holding)
 def drawCard(deck, discard):
 	if len(deck) == 0:
 		deck.extend(discard)
 		discard.clear()
 		random.shuffle(deck)
+	if len(deck) == 0:
+		return None
 	card = deck.pop()
 	# a jail card stays with the player who drew it, it only goes back once it's used
 	if card["action"] != "jailCard":
@@ -73,6 +76,7 @@ def drawCard(deck, discard):
 
 def doCollect(game, player, card, diceTotal=None):
 	game.gainMoney(player.playerId, card["amount"])
+	return {"type": "collected", "amount": card["amount"]}
 
 # goes through the debt system so money can't go negative
 def doPay(game, player, card, diceTotal=None):
@@ -97,9 +101,11 @@ def doMoveBy(game, player, card, diceTotal=None):
 
 def doGoToJail(game, player, card, diceTotal=None):
 	game.sendToJail(player.playerId)
+	return {"type": "sendToJail", "position": player.position}
 
 def doJailCard(game, player, card, diceTotal=None):
 	game.giveJailCard(player, card)
+	return {"type": "jail_card", "held": player.getOutOfJailCards}
 
 CARD_ACTIONS = {
 	"collect": doCollect,
@@ -112,6 +118,8 @@ CARD_ACTIONS = {
 }
 
 def applyCardEffects(card, player, game, diceTotal=None):
+	if card is None:
+		return {"type": "deck_empty", "message": "No cards left to draw"}
 	cardAction = CARD_ACTIONS.get(card["action"])
 	if cardAction is None:
 		return {"type": "error", "message": f"Unknown card action {card['action']}"}

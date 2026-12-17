@@ -27,7 +27,7 @@ from tile import (
 	GoTile,
 	JailTile,
 	FreeParkingTile,
-	GoToJailTime,
+	GoToJailTile,
 )
 
 ACTIONS = {
@@ -391,15 +391,6 @@ class Game:
 			return diceTotal * multiplier
 		return 0
 
-	# def payPendingTax(self, playerId):
-	# 	action = self.pendingAction
-
-	# 	if action is None or action["type"] != "debt":
-	# 		return False
-	# 	if action["playerId"] != playerId:
-	# 		return False
-
-
 	def resolveTile(self, playerId, diceTotal=None):
 		player = self.getPlayer(playerId)
 
@@ -463,7 +454,7 @@ class Game:
 				"type": "tax_paid",
 				"amount": tile.amount
 			}
-		if isinstance(tile, GoToJailTime):
+		if isinstance(tile, GoToJailTile):
 			self.sendToJail(playerId)
 			return {
 				"type": "sendToJail",
@@ -741,7 +732,6 @@ class Game:
 		for p in self.players:
 			if p.playerId == ID:
 				return p
-		print ("[DEBUG] Player Not Found")
 		return None
 
 	# =============================================
@@ -857,7 +847,7 @@ class Game:
 		refund = tile.houseCost // 2
 		player.money += refund
 		result = {
-			"success": True,
+			"type": "house_sold",
 			"refund": refund,
 			"housesRemaining": tile.houses,
 		}
@@ -1050,6 +1040,8 @@ class Game:
 		if not self.validateTradeProperties(toPlayer, requestProperties):
 			return False
 		if fromPlayer.money < offerMoney or fromPlayer.getOutOfJailCards < offerJailCards:
+			return False
+		if toPlayer.getOutOfJailCards < requestJailCards:
 			return False
 		tradeId = self.nextTradeId
 		self.nextTradeId += 1
@@ -1267,11 +1259,11 @@ class GameServer:
 			return self.fail(ErrorCode.UNKNOWN_ACTION, f"Unknown action '{action}'")
 		method = getattr(game, methodName)
 		# only forward the fields this method takes, so a stray field (e.g. tradeId on roll) is ignored
-		accepted = inspect.signature(method).parameters
-		params = {key: value for key, value in params.items() if value is not None and key in accepted}
+		signature = inspect.signature(method)
+		params = {key: value for key, value in params.items() if value is not None and key in signature.parameters}
 		# a missing required field (e.g. position on buy) is a bad request, not a server crash
 		try:
-			inspect.signature(method).bind(playerId, **params)
+			signature.bind(playerId, **params)
 			#drops unnecssary stuff, returns "missing fields' if requirements arent sent
 		except TypeError:
 			return self.fail(ErrorCode.MISSING_FIELDS, f"Missing fields for '{action}'")
