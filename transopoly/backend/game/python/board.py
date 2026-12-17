@@ -26,7 +26,7 @@ from tile import CommunityChestTile
 from tile import GoTile
 from tile import JailTile
 from tile import FreeParkingTile
-from tile import GoToJailTime
+from tile import GoToJailTile
 
 # ------------------------
 # BOARD LOGIC
@@ -42,7 +42,7 @@ TILE_CLASSES = {
 	"communityChest": CommunityChestTile,
 	"jail": JailTile,
 	"freeParking": FreeParkingTile,
-	"goToJail": GoToJailTime,
+	"goToJail": GoToJailTile,
 }
 
 def loadBoard(path):
@@ -58,7 +58,7 @@ def loadBoard(path):
 		if tileType not in TILE_CLASSES:
 			raise ValueError(f"Unknown tile type: {tileType}")
 		if position < 0 or position >= boardSize:
-			raise ValueError(f"Invalid tile position: {tileType}")
+			raise ValueError(f"Invalid tile position: {position}")
 		if board[position] is not None:
 			raise ValueError(f"Duplicate tile position: {position}")
 		cls = TILE_CLASSES[tileType]

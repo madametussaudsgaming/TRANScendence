@@ -6,27 +6,17 @@
 #    By: rpadasia <ryanpadasian@gmail.com>          +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/09/14 14:28:44 by alechin           #+#    #+#              #
-<<<<<<< HEAD
-#    Updated: 2026/12/04 17:56:32 by rpadasia         ###   ########.fr        #
-=======
 #    Updated: 2026/12/06 18:56:31 by rpadasia         ###   ########.fr        #
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 #                                                                              #
 # **************************************************************************** #
 
 import inspect
-<<<<<<< HEAD
-import random
-import card
-
-=======
 import logging
 import random
 import card
 
 log = logging.getLogger("transopoly.engine")
 
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 from tile import (
 	PropertyTile,
 	RailroadTile,
@@ -37,7 +27,7 @@ from tile import (
 	GoTile,
 	JailTile,
 	FreeParkingTile,
-	GoToJailTime,
+	GoToJailTile,
 )
 
 ACTIONS = {
@@ -80,11 +70,8 @@ class ErrorCode:
 	PLAYER_BANKRUPT		= "player_bankrupt"
 	ALREADY_ROLLED		= "already_rolled"
 	PENDING_ACTION		= "pending_action"
-<<<<<<< HEAD
-=======
 	INTERNAL_ERROR		= "internal_error"	# engine bug, caught in act
 	INVALID_PLAYERS		= "invalid_players"	# createGame: fewer than 2 or duplicate ids
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 
 class GameError(Exception):
 	def __init__(self, code, message):
@@ -404,15 +391,6 @@ class Game:
 			return diceTotal * multiplier
 		return 0
 
-<<<<<<< HEAD
-	def payPendingTax(self, playerId):
-		action = self.pendingAction
-
-		if action is None or action["type"] != "debt":
-			return False
-		if action["playerId"] != playerId:
-			return False
-=======
 	# def payPendingTax(self, playerId):
 	# 	action = self.pendingAction
 
@@ -420,8 +398,6 @@ class Game:
 	# 		return False
 	# 	if action["playerId"] != playerId:
 	# 		return False
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
-
 
 	def resolveTile(self, playerId, diceTotal=None):
 		player = self.getPlayer(playerId)
@@ -486,7 +462,7 @@ class Game:
 				"type": "tax_paid",
 				"amount": tile.amount
 			}
-		if isinstance(tile, GoToJailTime):
+		if isinstance(tile, GoToJailTile):
 			self.sendToJail(playerId)
 			return {
 				"type": "sendToJail",
@@ -691,11 +667,6 @@ class Game:
 			return False
 		if tile.mortgaged:
 			return False
-<<<<<<< HEAD
-		if any(t.mortgaged for t in group):
-			return False
-=======
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 		if player.money < tile.houseCost:
 			return False
 		if not self.hasColorSet(player, tile.group):
@@ -705,11 +676,8 @@ class Game:
 			if isinstance(t, PropertyTile)
 				and t.group == tile.group
 		]
-<<<<<<< HEAD
-=======
 		if any(t.mortgaged for t in group):
 					return False
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 		if tile.houses > min(t.houses for t in group):
 			return False
 
@@ -719,26 +687,15 @@ class Game:
 
 	def endTurn(self, playerId):
 		if self.gameOver:
-<<<<<<< HEAD
-			return False
-		if self.hasRolled != True:
-=======
 			raise GameError(ErrorCode.GAME_OVER, "The game is over.")
 		currentPlayer = self.players[self.currentTurnIndex]
 		if currentPlayer.playerId != playerId:
 			raise GameError(ErrorCode.NOT_YOUR_TURN, "Not your turn.")
 		if not self.hasRolled:
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 			return False
 		# a purchase, auction or debt must be settled before the turn can pass
 		if self.pendingAction is not None:
 			raise GameError(ErrorCode.PENDING_ACTION, "Resolve the pending action first.")
-<<<<<<< HEAD
-		currentPlayer = self.players[self.currentTurnIndex]
-		if currentPlayer.playerId != playerId:
-			return False
-=======
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 		self.advanceTurn()
 		return True
 
@@ -783,7 +740,6 @@ class Game:
 		for p in self.players:
 			if p.playerId == ID:
 				return p
-		print ("[DEBUG] Player Not Found")
 		return None
 
 	# =============================================
@@ -899,7 +855,7 @@ class Game:
 		refund = tile.houseCost // 2
 		player.money += refund
 		result = {
-			"success": True,
+			"type": "house_sold",
 			"refund": refund,
 			"housesRemaining": tile.houses,
 		}
@@ -976,8 +932,6 @@ class Game:
 			for tradeId, trade in self.tradeOffers.items()
 			if player.playerId not in (trade["fromPlayerId"], trade["toPlayerId"])
 		}
-<<<<<<< HEAD
-=======
 		# money owed TO them now goes to the bank instead of a player who has left
 		pending = self.pendingAction
 		if pending is not None and pending["type"] == "debt" and pending["creditorId"] == player.playerId:
@@ -985,7 +939,6 @@ class Game:
 		for debt in self.debtQueue:
 			if debt["creditorId"] == player.playerId:
 				debt["creditorId"] = None
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 		player.bankrupt = True
 		winner = self.checkGameOver()
 		self.promoteQueuedDebt()
@@ -1010,16 +963,6 @@ class Game:
 		# drop only THEIR purchase or debt; an auction or another player's debt stays
 		if action is not None and action.get("playerId") == playerId:
 			self.pendingAction = None
-<<<<<<< HEAD
-		# money owed TO them now goes to the bank instead of a player who has left
-		pending = self.pendingAction
-		if pending is not None and pending["type"] == "debt" and pending["creditorId"] == playerId:
-			pending["creditorId"] = None
-		for debt in self.debtQueue:
-			if debt["creditorId"] == playerId:
-				debt["creditorId"] = None
-=======
->>>>>>> dbe30a89fcb26e59c85c1c7b9931c236dba2b2a3
 		winner = self.eliminatePlayer(player, creditor)
 		auctionResult = None
 		state = self.auctionState
@@ -1105,6 +1048,8 @@ class Game:
 		if not self.validateTradeProperties(toPlayer, requestProperties):
 			return False
 		if fromPlayer.money < offerMoney or fromPlayer.getOutOfJailCards < offerJailCards:
+			return False
+		if toPlayer.getOutOfJailCards < requestJailCards:
 			return False
 		tradeId = self.nextTradeId
 		self.nextTradeId += 1
@@ -1322,11 +1267,11 @@ class GameServer:
 			return self.fail(ErrorCode.UNKNOWN_ACTION, f"Unknown action '{action}'")
 		method = getattr(game, methodName)
 		# only forward the fields this method takes, so a stray field (e.g. tradeId on roll) is ignored
-		accepted = inspect.signature(method).parameters
-		params = {key: value for key, value in params.items() if value is not None and key in accepted}
+		signature = inspect.signature(method)
+		params = {key: value for key, value in params.items() if value is not None and key in signature.parameters}
 		# a missing required field (e.g. position on buy) is a bad request, not a server crash
 		try:
-			inspect.signature(method).bind(playerId, **params)
+			signature.bind(playerId, **params)
 			#drops unnecssary stuff, returns "missing fields' if requirements arent sent
 		except TypeError:
 			return self.fail(ErrorCode.MISSING_FIELDS, f"Missing fields for '{action}'")

@@ -57,7 +57,7 @@ class ActionRequest(BaseModel):
 	offerJailCards: Optional[int] = None
 	requestJailCards: Optional[int] = None
 
-# every optional field that gets forwarded to the game method when it's set
+# every optional field passed on to server.act, which keeps only the ones that were set
 ACTION_PARAMS = (
 	"position",
 	"amount",
@@ -93,12 +93,9 @@ def createGame(request: CreateGameRequest):
 	}
 
 @app.post("/games/{gameId}/action")
-async def doAction(gameId: str, req: ActionRequest):
-	params = {}
-	for field in ACTION_PARAMS:
-		value = getattr(req, field)
-		if value is not None:
-			params[field] = value
+def doAction(gameId: str, req: ActionRequest):
+	# act drops the fields that weren't sent (None) and the ones the action doesn't take
+	params = {field: getattr(req, field) for field in ACTION_PARAMS}
 	return server.act(gameId, req.playerId, req.action, **params)
 
 # @app.post("/games/{gameId}/roll")
