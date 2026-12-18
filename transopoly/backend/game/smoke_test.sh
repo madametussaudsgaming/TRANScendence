@@ -23,13 +23,12 @@ echo
 echo "4) State for player 1"
 curl -sf "$URL/games/$GAME/state/1" | python3 -c "import sys,json; s=json.load(sys.stdin)['state']; print('turn:', s['currentTurn'], '| position:', s['player']['position'], '| money:', s['player']['money'])"
 
-echo "5) Create a game with one human and one bot"
+echo "5) Test bot metadata and off-turn trade response"
 BOT_GAME="smoke-bot-$(date +%s)"
 curl -sf -X POST "$URL/games" -H "Content-Type: application/json" \
   -d "{\"gameId\":\"$BOT_GAME\",\"players\":[{\"playerId\":1,\"name\":\"Alice\"}],\"bots\":[{\"name\":\"CPU 1\",\"difficulty\":\"normal\"}]}" \
   | python3 -c "import sys,json; r=json.load(sys.stdin); assert r['success'], r; print('created:', r['gameId'])"
 
-echo "6) Verify bot metadata in state"
 curl -sf "$URL/games/$BOT_GAME/state/1" \
   | python3 -c "
 import sys,json
@@ -42,5 +41,112 @@ assert bot['isBot'] is True, bot
 assert bot['difficulty']=='normal', bot
 print('bot:', bot['name'], '| difficulty:', bot['difficulty'])
 "
+
+BOT_TRADE_RESPONSE_FILE="$(mktemp)"
+BOT_TRADE_STATUS="$(
+  curl -sS -o "$BOT_TRADE_RESPONSE_FILE" -w '%{http_code}' \
+    -X POST "$URL/games/$BOT_GAME/bots/2/respond-trades"
+)"
+if [ "$BOT_TRADE_STATUS" != "200" ]; then
+  echo "off-turn trade endpoint returned HTTP $BOT_TRADE_STATUS"
+  cat "$BOT_TRADE_RESPONSE_FILE"
+  rm -f "$BOT_TRADE_RESPONSE_FILE"
+  echo "If this route is missing, rebuild/recreate the game container:"
+  echo "  docker compose up -d --build game"
+  exit 1
+fi
+python3 - "$BOT_TRADE_RESPONSE_FILE" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as response_file:
+    response_text = response_file.read()
+try:
+    result = json.loads(response_text)
+except json.JSONDecodeError as error:
+    raise SystemExit(
+        f"off-turn trade endpoint returned an empty/non-JSON body: {response_text!r} ({error})"
+    )
+assert result["success"] is True, result
+assert result["responded"] is False, result
+print("off-turn trade handler:", result)
+PY
+rm -f "$BOT_TRADE_RESPONSE_FILE"
+
+echo "6) Test automatic bot response to a human property gift"
+TRADE_URL="$URL" TRADE_GAME_BASE="smoke-trade-$(date +%s)" python3 - <<'PY'
+import json
+import os
+import urllib.request
+
+base = os.environ["TRADE_URL"].rstrip("/")
+game_base = os.environ["TRADE_GAME_BASE"]
+
+
+def request(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(
+        base + path,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data is not None else {},
+    )
+    with urllib.request.urlopen(req) as response:
+        return json.load(response)
+
+
+for attempt in range(60):
+    game_id = f"{game_base}-{attempt}"
+    created = request("POST", "/games", {
+        "gameId": game_id,
+        "players": [{"playerId": 1, "name": "Alice"}],
+        "bots": [{"name": "CPU 1", "difficulty": "normal"}],
+    })
+    assert created["success"], created
+
+    rolled = request("POST", f"/games/{game_id}/action", {
+        "playerId": 1,
+        "action": "roll",
+    })
+    if not rolled["success"]:
+        continue
+
+    state = rolled["state"]
+    pending = state["pendingAction"]
+    if pending is None or pending["type"] != "purchase":
+        continue
+
+    position = pending["position"]
+    bought = request("POST", f"/games/{game_id}/action", {
+        "playerId": 1,
+        "action": "buy",
+        "position": position,
+    })
+    assert bought["success"], bought
+
+    proposed = request("POST", f"/games/{game_id}/action", {
+        "playerId": 1,
+        "action": "proposeTrade",
+        "toPlayerId": 2,
+        "offerProperties": [position],
+        "requestProperties": [],
+    })
+    assert proposed["success"], proposed
+    bot_response = proposed.get("botTradeResponse")
+    assert bot_response and bot_response["success"], proposed
+
+    final_state = request("GET", f"/games/{game_id}/state/1")
+    assert final_state["success"], final_state
+    tile = final_state["state"]["board"][position]
+    assert tile["owner"] == 2, (position, tile)
+    print(
+        "human-to-bot property gift:",
+        "position", position,
+        "| bot response:", bot_response["result"]["type"],
+    )
+    break
+else:
+    raise AssertionError("Could not land human player on a purchasable property in 60 attempts")
+PY
 
 echo "All requests answered."
