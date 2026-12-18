@@ -3,8 +3,23 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel
 from board import loadBoard
-from engine import GameServer, Player, ErrorCode
+from engine import GameServer as EngineGameServer, Player, ErrorCode
+from bot import BotMixin
 from typing import Literal, Optional
+
+
+class GameServer(EngineGameServer, BotMixin):
+	def act(self, gameId, playerId, action, **params):
+		result = super().act(gameId, playerId, action, **params)
+
+		if action == "proposeTrade" and result.get("success"):
+			targetId = params.get("toPlayerId")
+			game = self.getGame(gameId)
+			target = game.getPlayer(targetId) if game is not None and targetId is not None else None
+			if target is not None and target.isBot:
+				result["botTradeResponse"] = self.handle_bot_trade_offers(gameId, targetId)
+
+		return result
 
 
 app = FastAPI()
@@ -119,6 +134,11 @@ async def doAction(gameId: str, req: ActionRequest):
 		if value is not None:
 			params[field] = value
 	return server.act(gameId, req.playerId, req.action, **params)
+
+
+@app.post("/games/{gameId}/bots/{botId}/respond-trades")
+def respondBotTrades(gameId: str, botId: int):
+	return server.handle_bot_trade_offers(gameId, botId)
 
 # @app.post("/games/{gameId}/roll")
 # def roll(gameId: str, request: RollRequest):
