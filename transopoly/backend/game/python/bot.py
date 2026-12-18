@@ -13,7 +13,7 @@ from engine import ErrorCode
 
 
 #This function handles whatever action was decided on in the entrypoint function
-def resolve_bot_pending(self, gameId, botId, state):
+def resolveBotPending(self, gameId, botId, state):
 	pending = state["pendingAction"]
 
 	if pending["type"] == "purchase":
@@ -31,7 +31,7 @@ def resolve_bot_pending(self, gameId, botId, state):
 	return self.fail(ErrorCode.NOT_ALLOWED, "Unknown bot pending action")
 
 #
-def bot_trade_response(self, gameId, botId, state, trade):
+def botTradeResponse(self, gameId, botId, state, trade):
 	receivedProperties = [
 		state["board"][position]
 		for position in trade["offerProperties"]
@@ -58,7 +58,7 @@ def bot_trade_response(self, gameId, botId, state, trade):
 	return self.act(gameId, botId, action, tradeId=trade["tradeId"])
 
 
-def handle_bot_trade_offers(self, gameId, botId):
+def handleBotTradeOffers(self, gameId, botId):
 	game = self.getGame(gameId)
 	if game is None:
 		return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
@@ -77,7 +77,7 @@ def handle_bot_trade_offers(self, gameId, botId):
 	return {"success": True, "responded": False}
 
 #the bot will try to initiate trade to complete it's own color set
-def bot_trade_logic(self, gameId, botId):
+def botTradeLogic(self, gameId, botId):
 	game = self.getGame(gameId)
 	if game is None:
 		return None
@@ -127,7 +127,7 @@ def bot_trade_logic(self, gameId, botId):
 	return None
 
 #this is the entry point for the bot when it is it's turn and determines the pending action
-def run_bot_turn(self, gameId, botId):
+def runBotTurn(self, gameId, botId):
 	game = self.getGame(gameId)
 	if game is None:
 		return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
@@ -168,14 +168,14 @@ def run_bot_turn(self, gameId, botId):
 	return self.fail(ErrorCode.INTERNAL_ERROR, "Bot turn exceeded its action limit")
 
 
-def should_bot_buy(self, state, pending):
+def shouldBotBuy(self, state, pending):
 	player = state["player"]
 	price = state["board"][pending["position"]]["price"]
 	reserve = {"easy": 0, "normal": 250, "hard": 500}[player["difficulty"]]
 	return player["money"] - price >= reserve
 
 
-def resolve_bot_debt(self, gameId, botId, state):
+def resolveBotDebt(self, gameId, botId, state):
 	player = state["player"]
 	for position in player["properties"]:
 		tile = state["board"][position]
@@ -192,16 +192,16 @@ def resolve_bot_debt(self, gameId, botId, state):
 	return self.act(gameId, botId, "bankrupt")
 
 
-def choose_bot_build(self, state):
+def chooseBotBuild(self, state):
 	return None
 
 
 class BotMixin:
-	resolve_bot_pending = resolve_bot_pending
-	bot_trade_response = bot_trade_response
-	handle_bot_trade_offers = handle_bot_trade_offers
-	bot_trade_logic = bot_trade_logic
-	run_bot_turn = run_bot_turn
-	should_bot_buy = should_bot_buy
-	resolve_bot_debt = resolve_bot_debt
-	choose_bot_build = choose_bot_build
+	resolveBotPending = resolveBotPending
+	botTradeResponse = botTradeResponse
+	handleBotTradeOffers = handleBotTradeOffers
+	botTradeLogic = botTradeLogic
+	runBotTurn = runBotTurn
+	shouldBotBuy = shouldBotBuy
+	resolveBotDebt = resolveBotDebt
+	chooseBotBuild = chooseBotBuild
