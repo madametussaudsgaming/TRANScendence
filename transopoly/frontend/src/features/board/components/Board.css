@@ -71,3 +71,56 @@
   font-size: clamp(18px, 3vw, 36px);
   letter-spacing: 0.12em;
 }
+
+.tile-players {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: auto;
+}
+
+.player-token {
+  display: inline-flex;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 10px;
+  font-weight: 800;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
+}
+
+.player-token-0 { background: #e34b4b; }
+.player-token-1 { background: #4389e8; }
+.player-token-2 { background: #35a66b; }
+.player-token-3 { background: #e5a52f; }
+
+.tile-owner {
+  font-size: 0.75em;
+  font-weight: 700;
+}
+
+.tile-houses {
+  font-size: 0.75em;
+  color: #267c35;
+  font-weight: 700;
+}
+
+.board-player-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 30px;
+  font-size: 14px;
+}
+
+.board-player-list > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

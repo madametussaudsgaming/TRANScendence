@@ -1,0 +1,18 @@
+current directory: /home/furizalex/Desktop/Transopoly/transopoly/backend/api/vendor/bundle/ruby/3.4.0/gems/websocket-driver-0.9.0/ext/websocket-driver
+/usr/bin/ruby extconf.rb
+creating Makefile
+
+current directory: /home/furizalex/Desktop/Transopoly/transopoly/backend/api/vendor/bundle/ruby/3.4.0/gems/websocket-driver-0.9.0/ext/websocket-driver
+make DESTDIR\= sitearchdir\=./.gem.20261218-218182-cbab6l sitelibdir\=./.gem.20261218-218182-cbab6l clean
+
+current directory: /home/furizalex/Desktop/Transopoly/transopoly/backend/api/vendor/bundle/ruby/3.4.0/gems/websocket-driver-0.9.0/ext/websocket-driver
+make DESTDIR\= sitearchdir\=./.gem.20261218-218182-cbab6l sitelibdir\=./.gem.20261218-218182-cbab6l
+compiling websocket_mask.c
+linking shared-object websocket_mask.so
+
+current directory: /home/furizalex/Desktop/Transopoly/transopoly/backend/api/vendor/bundle/ruby/3.4.0/gems/websocket-driver-0.9.0/ext/websocket-driver
+make DESTDIR\= sitearchdir\=./.gem.20261218-218182-cbab6l sitelibdir\=./.gem.20261218-218182-cbab6l install
+/usr/bin/install -c -m 0755 websocket_mask.so ./.gem.20261218-218182-cbab6l
+
+current directory: /home/furizalex/Desktop/Transopoly/transopoly/backend/api/vendor/bundle/ruby/3.4.0/gems/websocket-driver-0.9.0/ext/websocket-driver
+make DESTDIR\= sitearchdir\=./.gem.20261218-218182-cbab6l sitelibdir\=./.gem.20261218-218182-cbab6l clean

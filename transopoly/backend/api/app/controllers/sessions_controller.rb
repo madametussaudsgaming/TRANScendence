@@ -26,4 +26,24 @@ class SessionsController < ApplicationController
 			success: true
 		}
 	end
+
+	def show
+		user = current_user
+	
+		unless user
+			return render json: {
+				success: false,
+				error: "Not logged in"
+			}, status: :unauthorized
+		end
+	
+		render json: {
+			success: true,
+			user: {
+				id: user.id,
+				email: user.email,
+				username: user.username
+			}
+		}
+	end
 end
