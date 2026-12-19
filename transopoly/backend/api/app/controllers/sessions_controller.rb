@@ -1,7 +1,7 @@
 class SessionsController < ApplicationController
 	def create
 		user = User.find_by(email: params[:email])
-		if user&.authenticate(params[:password])
+		if user && !user.bot? && user.authenticate(params[:password])
 			reset_session
 			session[:user_id] = user.id
 			render json: {

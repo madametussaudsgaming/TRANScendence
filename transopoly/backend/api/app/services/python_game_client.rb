@@ -15,8 +15,8 @@ class PythonGameClient
 	# Errors that mean "the engine couldn't be reached or answered garbage"
 	NETWORK_ERRORS = [
 		Net::OpenTimeout, Net::ReadTimeout,
-		Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::EHOSTUNREACH,
-		SocketError, JSON::ParserError
+		Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::EHOSTUNREACH, Errno::EPIPE,
+		EOFError, SocketError, JSON::ParserError
 	].freeze
 
 	def create_game(game_id, players)
@@ -47,6 +47,11 @@ class PythonGameClient
 		response = Net::HTTP.start(uri.host, uri.port,
 			open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT) do |http|
 			http.request(req)
+		end
+
+		if response.is_a?(Net::HTTPServerError)
+			Rails.logger.error("[PythonGameClient] #{method.upcase} #{path} failed: HTTP #{response.code}")
+			return { "success" => false, "code" => ENGINE_UNAVAILABLE, "error" => "Game engine unavailable" }
 		end
 
 		parsed = response.body.present? ? JSON.parse(response.body) : {}

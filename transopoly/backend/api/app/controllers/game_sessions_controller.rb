@@ -231,6 +231,7 @@ class GameSessionsController < ApplicationController
 		#  If the wrapper is missing, the request is rejected with a 400.
 		result = PythonGameClient.new.act(game.python_game_id, player.player_id, fields)
 		sync_finished(game, result)
+		GameChannel.notify(game) if result["success"]
 		render json: result, status: engine_status(result)
 	end
 	# fails with a 400 if the client forgot the wrapper.

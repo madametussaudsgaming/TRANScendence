@@ -43,5 +43,9 @@ module Api
     config.middleware.use ActionDispatch::Cookies
     config.middleware.use ActionDispatch::Session::CookieStore, key: "_transopoly_session", same_site: :lax
     # the latter basically tells browser not to send cookie with POSTs that come from other website (CSRF PROTECTION)
+
+    # Browsers send cookies with WebSocket connections from any site, so Rails must check
+    # where the connection comes from (otherwise any site could open a socket as the user)
+    config.action_cable.allowed_request_origins = ENV.fetch("CABLE_ORIGINS", "http://localhost:5173,https://localhost").split(",")
   end
 end

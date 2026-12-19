@@ -21,6 +21,18 @@ Rails.application.routes.draw do
   resources :users, only: [:create]
   post    "/login", to: "sessions#create"
   delete  "/logout", to: "sessions#destroy"
+
+  # Dev tool: bots. Only exists in development/test, never in production.
+  if Rails.env.local?
+    namespace :dev do
+      resources :game_sessions, only: [] do
+        resources :bots, only: [:create, :destroy], param: :seat do
+          post :tick, on: :collection
+          post :play, on: :member
+        end
+      end
+    end
+  end
 end
 
 # Defines the root path route ("/")

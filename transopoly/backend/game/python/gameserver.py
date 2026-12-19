@@ -92,24 +92,13 @@ def createGame(request: CreateGameRequest):
 		"gameId": request.gameId
 	}
 
+# DO NOT TOUCH ASYNC, actions need to run one at a time, act never awaits and otherwise we could get W race conditions.
+
 @app.post("/games/{gameId}/action")
-def doAction(gameId: str, req: ActionRequest):
+async def doAction(gameId: str, req: ActionRequest):
 	# act drops the fields that weren't sent (None) and the ones the action doesn't take
 	params = {field: getattr(req, field) for field in ACTION_PARAMS}
 	return server.act(gameId, req.playerId, req.action, **params)
-
-# @app.post("/games/{gameId}/roll")
-# def roll(gameId: str, request: RollRequest):
-# 	result = server.roll(gameId, request.playerId)
-# 	return result
-
-# @app.post("/games/{gameId}/jail/pay")
-# def payJailFine(gameId: str, request: RollRequest):
-# 	return server.payJailFine(gameId, request.playerId)
-
-# @app.post("/games/{gameId}/jail/card")
-# def useJailCard(gameId: str, request: RollRequest):
-# 	return server.useJailCard(gameId, request.playerId)
 
 @app.get("/games/{gameId}/state/{playerId}")
 def getGameState(gameId: str, playerId: int):
