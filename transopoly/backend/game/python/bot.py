@@ -18,17 +18,59 @@ def resolveBotPending(self, gameId, botId, state):
 
 	if pending["type"] == "purchase":
 		position = pending["position"]
-		if self.should_bot_buy(state, pending):
+		if self.shouldBotBuy(state, pending):
 			return self.act(gameId, botId, "buy", position=position)
 		return self.act(gameId, botId, "decline")
 
 	if pending["type"] == "debt":
-		return self.resolve_bot_debt(gameId, botId, state)
+		return self.resolveBotDebt(gameId, botId, state)
 
 	if pending["type"] == "auction":
-		return self.fail(ErrorCode.NOT_ALLOWED, "Bot auction handling is not implemented")
+		return self.resolveBotAuction(gameId, botId, state)
 
 	return self.fail(ErrorCode.NOT_ALLOWED, "Unknown bot pending action")
+
+
+def resolveBotAuction(self, gameId, botId, state):
+	auction = state["auction"]
+	if auction is None:
+		return self.fail(ErrorCode.NOT_ALLOWED, "No active auction")
+
+	activeBidders = auction["activeBidders"]
+	if not activeBidders or activeBidders[0] != botId:
+		return self.fail(ErrorCode.NOT_YOUR_TURN, "Not the bot's auction turn")
+
+	position = auction["position"]
+	tile = state["board"][position]
+	player = state["player"]
+	difficulty = player["difficulty"]
+	price = tile["price"] or 0
+	currentBid = auction["currentBid"]
+
+	group = tile["group"]
+	ownedInGroup = sum(
+		1 for boardTile in state["board"]
+		if boardTile is not None
+		and boardTile["group"] == group
+		and boardTile["owner"] == botId
+	)
+
+	if difficulty == "hard":
+		reserve = 500
+		maxFraction = 1.15 if ownedInGroup > 0 else 1.0
+	else:
+		reserve = 250
+		maxFraction = 0.75
+
+	maxAffordable = player["money"] - reserve
+	maxBid = min(int(price * maxFraction), maxAffordable)
+	if maxBid <= currentBid:
+		return self.act(gameId, botId, "passAuction")
+
+	amount = min(maxBid, currentBid + 10)
+	if amount <= currentBid:
+		return self.act(gameId, botId, "passAuction")
+	return self.act(gameId, botId, "bid", amount=amount)
 
 #
 def botTradeResponse(self, gameId, botId, state, trade):
@@ -72,7 +114,7 @@ def handleBotTradeOffers(self, gameId, botId):
 
 	for trade in state["tradeOffers"]:
 		if trade["toPlayerId"] == botId:
-			return self.bot_trade_response(gameId, botId, state, trade)
+			return self.botTradeResponse(gameId, botId, state, trade)
 
 	return {"success": True, "responded": False}
 
@@ -87,7 +129,7 @@ def botTradeLogic(self, gameId, botId):
 
 	for trade in state["tradeOffers"]:
 		if trade["toPlayerId"] == botId:
-			return self.bot_trade_response(gameId, botId, state, trade)
+			return self.botTradeResponse(gameId, botId, state, trade)
 
 	if any(trade["fromPlayerId"] == botId for trade in state["tradeOffers"]):
 		return None
@@ -143,7 +185,7 @@ def runBotTurn(self, gameId, botId):
 		state = game.getState(botId)
 		pending = state["pendingAction"]
 		if pending is not None:
-			result = self.resolve_bot_pending(gameId, botId, state)
+			result = self.resolveBotPending(gameId, botId, state)
 			if not result["success"]:
 				return result
 			continue
@@ -154,13 +196,13 @@ def runBotTurn(self, gameId, botId):
 				return result
 			continue
 
-		tradeResult = self.bot_trade_logic(gameId, botId)
+		tradeResult = self.botTradeLogic(gameId, botId)
 		if tradeResult is not None:
 			if not tradeResult["success"]:
 				return tradeResult
 			continue
 
-		position = self.choose_bot_build(state)
+		position = self.chooseBotBuild(state)
 		if position is not None:
 			self.act(gameId, botId, "build", position=position)
 		return self.act(gameId, botId, "endTurn")
@@ -198,6 +240,7 @@ def chooseBotBuild(self, state):
 
 class BotMixin:
 	resolveBotPending = resolveBotPending
+	resolveBotAuction = resolveBotAuction
 	botTradeResponse = botTradeResponse
 	handleBotTradeOffers = handleBotTradeOffers
 	botTradeLogic = botTradeLogic

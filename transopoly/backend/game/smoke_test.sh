@@ -73,6 +73,68 @@ print("off-turn trade handler:", result)
 PY
 rm -f "$BOT_TRADE_RESPONSE_FILE"
 
+echo "5b) Test bot-turn orchestration"
+BOT_TURN_GAME="smoke-turn-$(date +%s)"
+BOT_TURN_URL="$URL" BOT_TURN_GAME="$BOT_TURN_GAME" python3 - <<'PY'
+import json
+import os
+import urllib.request
+
+base = os.environ["BOT_TURN_URL"].rstrip("/")
+game_id = os.environ["BOT_TURN_GAME"]
+
+
+def request(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(
+        base + path,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data is not None else {},
+    )
+    with urllib.request.urlopen(req) as response:
+        return json.load(response)
+
+
+created = request("POST", "/games", {
+    "gameId": game_id,
+    "players": [{"playerId": 1, "name": "Alice"}],
+    "bots": [{"name": "CPU 1", "difficulty": "normal"}],
+})
+assert created["success"], created
+
+rolled = request("POST", f"/games/{game_id}/action", {
+    "playerId": 1,
+    "action": "roll",
+})
+assert rolled["success"], rolled
+
+pending = rolled["state"]["pendingAction"]
+if pending and pending["type"] == "purchase":
+    bought = request("POST", f"/games/{game_id}/action", {
+        "playerId": 1,
+        "action": "buy",
+        "position": pending["position"],
+    })
+    assert bought["success"], bought
+
+ended = request("POST", f"/games/{game_id}/action", {
+    "playerId": 1,
+    "action": "endTurn",
+})
+
+assert ended["success"], ended
+assert "botTurns" in ended, ended
+print("bot-turn orchestration:", ended["botTurns"])
+assert ended["botTurns"]["success"], ended["botTurns"]
+
+state = request("GET", f"/games/{game_id}/state/1")
+assert state["success"], state
+print("turn after bot chain:", state["state"]["currentTurn"])
+
+assert state["state"]["currentTurn"] == 1, state["state"]
+PY
+
 echo "6) Test automatic bot response to a human property gift"
 TRADE_URL="$URL" TRADE_GAME_BASE="smoke-trade-$(date +%s)" python3 - <<'PY'
 import json
@@ -144,6 +206,91 @@ for attempt in range(60):
         "position", position,
         "| bot response:", bot_response["result"]["type"],
     )
+    break
+else:
+    raise AssertionError("Could not land human player on a purchasable property in 60 attempts")
+PY
+
+echo "7) Test bot auction handling"
+AUCTION_URL="$URL" AUCTION_GAME_BASE="smoke-auction-$(date +%s)" python3 - <<'PY'
+import json
+import os
+import urllib.request
+
+base = os.environ["AUCTION_URL"].rstrip("/")
+game_base = os.environ["AUCTION_GAME_BASE"]
+
+
+def request(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(
+        base + path,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data is not None else {},
+    )
+    with urllib.request.urlopen(req) as response:
+        return json.load(response)
+
+
+for attempt in range(60):
+    game_id = f"{game_base}-{attempt}"
+    created = request("POST", "/games", {
+        "gameId": game_id,
+        "players": [{"playerId": 1, "name": "Alice"}],
+        "bots": [{"name": "CPU 1", "difficulty": "normal"}],
+    })
+    assert created["success"], created
+
+    rolled = request("POST", f"/games/{game_id}/action", {
+        "playerId": 1,
+        "action": "roll",
+    })
+    if not rolled["success"]:
+        continue
+
+    pending = rolled["state"]["pendingAction"]
+    if pending is None or pending["type"] != "purchase":
+        continue
+
+    position = pending["position"]
+    declined = request("POST", f"/games/{game_id}/action", {
+        "playerId": 1,
+        "action": "decline",
+    })
+    assert declined["success"], declined
+
+    auction_state = declined["state"]["auction"]
+    assert auction_state is not None, declined
+    assert auction_state["position"] == position, auction_state
+    assert auction_state["activeBidders"][0] == 1, auction_state
+
+    bid = request("POST", f"/games/{game_id}/action", {
+        "playerId": 1,
+        "action": "bid",
+        "amount": 1,
+    })
+    assert bid["success"], bid
+    assert "botAuction" in bid, bid
+    assert bid["botAuction"]["success"], bid["botAuction"]
+
+    state = request("GET", f"/games/{game_id}/state/1")
+    assert state["success"], state
+
+    if state["state"]["auction"] is not None:
+        passed = request("POST", f"/games/{game_id}/action", {
+            "playerId": 1,
+            "action": "passAuction",
+        })
+        assert passed["success"], passed
+        state = request("GET", f"/games/{game_id}/state/1")
+        assert state["success"], state
+
+    assert state["state"]["auction"] is None, state["state"]
+    assert state["state"]["pendingAction"] is None, state["state"]
+    owner = state["state"]["board"][position]["owner"]
+    assert owner in (1, 2), (position, owner)
+    print("bot auction handling:", "position", position, "| owner:", owner)
     break
 else:
     raise AssertionError("Could not land human player on a purchasable property in 60 attempts")

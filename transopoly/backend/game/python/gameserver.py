@@ -10,6 +10,9 @@ from typing import Literal, Optional
 
 class GameServer(EngineGameServer, BotMixin):
 	def act(self, gameId, playerId, action, **params):
+		if getattr(self, "_processing_bot_auction", False):
+			return super().act(gameId, playerId, action, **params)
+
 		result = super().act(gameId, playerId, action, **params)
 
 		if action == "proposeTrade" and result.get("success"):
@@ -17,9 +20,68 @@ class GameServer(EngineGameServer, BotMixin):
 			game = self.getGame(gameId)
 			target = game.getPlayer(targetId) if game is not None and targetId is not None else None
 			if target is not None and target.isBot:
-				result["botTradeResponse"] = self.handle_bot_trade_offers(gameId, targetId)
+				result["botTradeResponse"] = self.handleBotTradeOffers(gameId, targetId)
+		if action in ("decline", "bid", "passAuction") and result.get("success"):
+			auctionResult = self.processBotAuctionTurns(gameId)
+			if auctionResult:
+				result["botAuction"] = auctionResult
 
 		return result
+
+	def processBotAuctionTurns(self, gameId):
+		game = self.getGame(gameId)
+		if game is None:
+			return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
+
+		results = []
+		self._processing_bot_auction = True
+		try:
+			while game.auctionState is not None:
+				activeBidders = game.auctionState["activeBidders"]
+				if not activeBidders:
+					break
+
+				botId = activeBidders[0]
+				bot = game.getPlayer(botId)
+				if bot is None or not bot.isBot:
+					break
+
+				state = game.getState(botId)
+				if state is None:
+					results.append(self.fail(ErrorCode.PLAYER_NOT_FOUND, "Bot not found"))
+					break
+
+				result = self.resolveBotAuction(gameId, botId, state)
+				results.append(result)
+				if not result["success"]:
+					break
+		finally:
+			self._processing_bot_auction = False
+
+		return {
+			"success": all(result["success"] for result in results),
+			"results": results,
+		}
+
+	def runBotChain(self, gameId):
+		results = []
+		game = self.getGame(gameId)
+		if game is None:
+			return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
+
+		while not game.gameOver:
+			player = game.players[game.currentTurnIndex]
+			if not player.isBot:
+				break
+			result = self.runBotTurn(gameId, player.playerId)
+			results.append(result)
+			if not result["success"]:
+				break
+
+		return {
+			"success": all(result["success"] for result in results),
+			"results": results,
+		}
 
 
 app = FastAPI()
@@ -34,8 +96,8 @@ class PlayerData(BaseModel):
 
 #This is to distinguish between actual players and bots
 class BotData(BaseModel):
-    name: str
-    difficulty: Literal["easy", "normal", "hard"] = "normal"
+	name: str
+	difficulty: Literal["easy", "normal", "hard"] = "normal"
 
 class CreateGameRequest(BaseModel):
 	gameId: str
@@ -133,12 +195,28 @@ async def doAction(gameId: str, req: ActionRequest):
 		value = getattr(req, field)
 		if value is not None:
 			params[field] = value
-	return server.act(gameId, req.playerId, req.action, **params)
+	result = server.act(gameId, req.playerId, req.action, **params)
+	if req.action == "endTurn" and result.get("success"):
+		result["botTurns"] = server.runBotChain(gameId)
+	return result
+
+
+@app.post("/games/{gameId}/bots/{botId}/run-turn")
+def runBotTurnRoute(gameId: str, botId: int):
+	game = server.getGame(gameId)
+	if game is None:
+		return server.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
+	player = game.getPlayer(botId)
+	if player is None or not player.isBot:
+		return server.fail(ErrorCode.PLAYER_NOT_FOUND, "Bot not found")
+	if game.players[game.currentTurnIndex].playerId != botId:
+		return server.fail(ErrorCode.NOT_YOUR_TURN, "Not the bot's turn.")
+	return server.runBotChain(gameId)
 
 
 @app.post("/games/{gameId}/bots/{botId}/respond-trades")
 def respondBotTrades(gameId: str, botId: int):
-	return server.handle_bot_trade_offers(gameId, botId)
+	return server.handleBotTradeOffers(gameId, botId)
 
 # @app.post("/games/{gameId}/roll")
 # def roll(gameId: str, request: RollRequest):
@@ -155,19 +233,19 @@ def respondBotTrades(gameId: str, botId: int):
 
 @app.get("/games/{gameId}/state/{playerId}")
 def getGameState(gameId: str, playerId: int):
-    return server.getState(gameId, playerId)
+	return server.getState(gameId, playerId)
 
 @app.get("/games/{gameId}/players")
 def getPlayers(gameId: str):
-    players = server.getPlayers(gameId)
-    return [
-        {
-            "playerId": p.playerId,
-            "name": p.name,
-            "isBot": p.isBot,
-            "difficulty": p.difficulty,
-        }
-        for p in players
-    ]
+	players = server.getPlayers(gameId)
+	return [
+		{
+			"playerId": p.playerId,
+			"name": p.name,
+			"isBot": p.isBot,
+			"difficulty": p.difficulty,
+		}
+		for p in players
+	]
 
 
