@@ -192,6 +192,15 @@ def runBotTurn(self, gameId, botId):
 				return result
 			continue
 
+		if state["player"]["inJail"] and not state["hasRolled"]:
+			jailAction = self.chooseBotJailAction(state)
+			if jailAction is not None:
+				params = {}
+				result = self.act(gameId, botId, jailAction, **params)
+				if not result["success"]:
+					return result
+				continue
+
 		if not state["hasRolled"]:
 			result = self.act(gameId, botId, "roll")
 			if not result["success"]:
@@ -217,6 +226,45 @@ def shouldBotBuy(self, state, pending):
 	price = state["board"][pending["position"]]["price"]
 	reserve = {"easy": 0, "normal": 250, "hard": 500}[player["difficulty"]]
 	return player["money"] - price >= reserve
+
+
+def chooseBotJailAction(self, state):
+	player = state["player"]
+	difficulty = player["difficulty"]
+
+	totalOwnedProperties = sum(
+		1 for tile in state["board"]
+		if tile is not None and tile["owner"] is not None
+	)
+	totalHouses = sum(
+		tile["houses"] for tile in state["board"]
+		if tile is not None
+	)
+	isLateGame = totalOwnedProperties >= 16 or totalHouses >= 10
+
+	if difficulty == "normal":
+		if player["getOutOfJailCards"] > 0:
+			return "jailCard"
+		if random.random() < 0.75:
+			return None
+		if player["money"] >= 50:
+			return "jailPay"
+		return None
+
+	if difficulty == "hard":
+		if player["jailTurns"] >= 2 and player["getOutOfJailCards"] > 0:
+			return "jailCard"
+		if isLateGame:
+			return None
+		if player["getOutOfJailCards"] > 0:
+			return "jailCard"
+		if player["money"] >= 50:
+			return "jailPay"
+		return None
+
+	if player["getOutOfJailCards"] > 0:
+		return "jailCard"
+	return None
 
 
 def resolveBotDebt(self, gameId, botId, state):
@@ -306,5 +354,6 @@ class BotMixin:
 	botTradeLogic = botTradeLogic
 	runBotTurn = runBotTurn
 	shouldBotBuy = shouldBotBuy
+	chooseBotJailAction = chooseBotJailAction
 	resolveBotDebt = resolveBotDebt
 	chooseBotBuild = chooseBotBuild
