@@ -1218,6 +1218,7 @@ class Game:
 					"type": type(tile).__name__,
 					"group": getattr(tile, "group", None),
 					"price": getattr(tile, "price", None),
+					"houseCost": getattr(tile, "houseCost", None),
 					"owner": tile.owner.playerId if getattr(tile, "owner", None) else None,
 					"houses": getattr(tile, "houses", 0),
 					"mortgaged": getattr(tile, "mortgaged", False)
