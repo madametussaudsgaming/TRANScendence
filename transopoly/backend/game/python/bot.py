@@ -9,6 +9,8 @@
 #    Updated: 2026/12/18 10:17:13 by keteo            ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
+import random
+
 from engine import ErrorCode
 
 
@@ -235,6 +237,64 @@ def resolveBotDebt(self, gameId, botId, state):
 
 
 def chooseBotBuild(self, state):
+	player = state["player"]
+	difficulty = player["difficulty"]
+
+	if difficulty == "normal":
+		buildChance = 0.40
+		hotelChance = 0.20
+		reserve = 500
+	elif difficulty == "hard":
+		buildChance = 0.75
+		hotelChance = 0.70
+		reserve = 300
+	else:
+		buildChance = 0
+		hotelChance = 0
+		reserve = 500
+
+	candidates = []
+	for position in player["properties"]:
+		tile = state["board"][position]
+		if tile["type"] != "PropertyTile":
+			continue
+		if tile["mortgaged"] or tile["houses"] >= 5:
+			continue
+
+		houseCost = tile["houseCost"]
+		if houseCost is None or player["money"] - houseCost < reserve:
+			continue
+
+		groupTiles = [
+			groupTile for groupTile in state["board"]
+			if groupTile is not None
+			and groupTile["type"] == "PropertyTile"
+			and groupTile["group"] == tile["group"]
+		]
+		if not groupTiles or any(groupTile["owner"] != player["id"] for groupTile in groupTiles):
+			continue
+		if any(groupTile["mortgaged"] for groupTile in groupTiles):
+			continue
+		if tile["houses"] > min(groupTile["houses"] for groupTile in groupTiles):
+			continue
+
+		candidates.append((position, tile))
+
+	if not candidates:
+		return None
+
+	random.shuffle(candidates)
+	for position, tile in candidates:
+		houseCost = tile["houseCost"]
+		if tile["houses"] == 4:
+			if player["money"] - houseCost < 1000:
+				continue
+			if random.random() >= hotelChance:
+				continue
+		elif random.random() >= buildChance:
+			continue
+		return position
+
 	return None
 
 
