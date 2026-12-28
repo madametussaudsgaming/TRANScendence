@@ -133,7 +133,31 @@ def botTradeLogic(self, gameId, botId):
 		if trade["toPlayerId"] == botId:
 			return self.botTradeResponse(gameId, botId, state, trade)
 
-	if any(trade["fromPlayerId"] == botId for trade in state["tradeOffers"]):
+	outgoingTrades = [
+		trade for trade in state["tradeOffers"]
+		if trade["fromPlayerId"] == botId
+	]
+	if outgoingTrades:
+		if not hasattr(self, "_botTradeSeen"):
+			self._botTradeSeen = {}
+
+		activeKeys = set()
+		for trade in outgoingTrades:
+			key = (gameId, botId, trade["tradeId"])
+			activeKeys.add(key)
+			self._botTradeSeen[key] = self._botTradeSeen.get(key, 0) + 1
+			if self._botTradeSeen[key] >= 2:
+				self._botTradeSeen.pop(key, None)
+				return self.act(
+					gameId,
+					botId,
+					"cancelTrade",
+					tradeId=trade["tradeId"],
+				)
+
+		for key in list(self._botTradeSeen):
+			if key[:2] == (gameId, botId) and key not in activeKeys:
+				self._botTradeSeen.pop(key, None)
 		return None
 
 	botProperties = state["player"]["properties"]
@@ -213,6 +237,13 @@ def runBotTurn(self, gameId, botId):
 				return tradeResult
 			continue
 
+		unmortgagePosition = self.chooseBotUnmortgage(state)
+		if unmortgagePosition is not None:
+			result = self.act(gameId, botId, "unmortgage", position=unmortgagePosition)
+			if not result["success"]:
+				return result
+			continue
+
 		position = self.chooseBotBuild(state)
 		if position is not None:
 			self.act(gameId, botId, "build", position=position)
@@ -282,6 +313,49 @@ def resolveBotDebt(self, gameId, botId, state):
 			if result["success"]:
 				return result
 	return self.act(gameId, botId, "bankrupt")
+
+
+def chooseBotUnmortgage(self, state):
+	player = state["player"]
+	difficulty = player["difficulty"]
+	reserve = 0 if difficulty == "hard" else 400
+
+	mortgaged = [
+		position for position in player["properties"]
+		if state["board"][position]["mortgaged"]
+	]
+	if not mortgaged:
+		return None
+
+	setPositions = []
+	setPropertyPositions = set()
+	for group in {state["board"][position]["group"] for position in mortgaged}:
+		if group is None:
+			continue
+		groupTiles = [
+			tile for tile in state["board"]
+			if tile is not None
+			and tile["type"] == "PropertyTile"
+			and tile["group"] == group
+		]
+		if groupTiles and all(tile["owner"] == player["id"] for tile in groupTiles):
+			for tile in groupTiles:
+				if tile["mortgaged"]:
+					setPositions.append(tile["position"])
+					setPropertyPositions.add(tile["position"])
+
+	random.shuffle(setPositions)
+	random.shuffle(mortgaged)
+	orderedCandidates = setPositions + [position for position in mortgaged if position not in setPropertyPositions]
+	for position in orderedCandidates:
+		tile = state["board"][position]
+		mortgageValue = tile["mortgageValue"]
+		if mortgageValue is None:
+			continue
+		cost = mortgageValue + int(mortgageValue * 0.10)
+		if player["money"] - cost >= reserve:
+			return position
+	return None
 
 
 def chooseBotBuild(self, state):
@@ -357,3 +431,4 @@ class BotMixin:
 	chooseBotJailAction = chooseBotJailAction
 	resolveBotDebt = resolveBotDebt
 	chooseBotBuild = chooseBotBuild
+	chooseBotUnmortgage = chooseBotUnmortgage
