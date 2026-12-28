@@ -262,7 +262,11 @@ def runBotTurn(self, gameId, botId):
 def shouldBotBuy(self, state, pending):
 	player = state["player"]
 	price = state["board"][pending["position"]]["price"]
-	reserve = {"easy": 0, "normal": 250, "hard": 500}[player["difficulty"]]
+
+	if player["difficulty"] == "hard":
+		return player["money"] >= price
+
+	reserve = 300
 	return player["money"] - price >= reserve
 
 
@@ -307,18 +311,84 @@ def chooseBotJailAction(self, state):
 
 def resolveBotDebt(self, gameId, botId, state):
 	player = state["player"]
-	for position in player["properties"]:
-		tile = state["board"][position]
-		if tile["houses"] > 0:
-			result = self.act(gameId, botId, "sellHouse", position=position)
-			if result["success"]:
-				return result
-	for position in player["properties"]:
-		tile = state["board"][position]
-		if not tile["mortgaged"]:
+
+	if player["difficulty"] == "hard":
+		ownedPositions = player["properties"]
+
+		def propertyHasSet(position):
+			tile = state["board"][position]
+			if tile["type"] != "PropertyTile" or tile["group"] is None:
+				return False
+			groupTiles = [
+				groupTile for groupTile in state["board"]
+				if groupTile is not None
+				and groupTile["type"] == "PropertyTile"
+				and groupTile["group"] == tile["group"]
+			]
+			return bool(groupTiles) and all(groupTile["owner"] == botId for groupTile in groupTiles)
+
+		def mortgagePositions():
+			positions = [
+				position for position in ownedPositions
+				if not state["board"][position]["mortgaged"]
+			]
+
+			utilities = [
+				position for position in positions
+				if state["board"][position]["type"] == "UtilityTile"
+			]
+			railroads = [
+				position for position in positions
+				if state["board"][position]["type"] == "RailroadTile"
+			]
+			nonSetProperties = [
+				position for position in positions
+				if state["board"][position]["type"] == "PropertyTile"
+				and not propertyHasSet(position)
+			]
+			nonHouseSets = [
+				position for position in positions
+				if state["board"][position]["type"] == "PropertyTile"
+				and propertyHasSet(position)
+				and state["board"][position]["houses"] == 0
+			]
+			propertySetsWithHouses = [
+				position for position in positions
+				if state["board"][position]["type"] == "PropertyTile"
+				and propertyHasSet(position)
+				and state["board"][position]["houses"] > 0
+			]
+			return utilities + railroads + nonSetProperties + nonHouseSets + propertySetsWithHouses
+
+		for position in mortgagePositions():
+			tile = state["board"][position]
+			if tile["houses"] > 0:
+				continue
 			result = self.act(gameId, botId, "mortgage", position=position)
 			if result["success"]:
 				return result
+
+		for position in [
+			position for position in ownedPositions
+			if state["board"][position]["houses"] > 0
+		]:
+			result = self.act(gameId, botId, "sellHouse", position=position)
+			if result["success"]:
+				return result
+	else:
+		ownedPositions = player["properties"]
+		for position in ownedPositions:
+			tile = state["board"][position]
+			if tile["houses"] > 0:
+				result = self.act(gameId, botId, "sellHouse", position=position)
+				if result["success"]:
+					return result
+		for position in player["properties"]:
+			tile = state["board"][position]
+			if not tile["mortgaged"]:
+				result = self.act(gameId, botId, "mortgage", position=position)
+				if result["success"]:
+					return result
 	return self.act(gameId, botId, "bankrupt")
 
 
