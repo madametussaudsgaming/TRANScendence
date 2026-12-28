@@ -97,7 +97,7 @@ class PlayerData(BaseModel):
 #This is to distinguish between actual players and bots
 class BotData(BaseModel):
 	name: str
-	difficulty: Literal["easy", "normal", "hard"] = "normal"
+	difficulty: Literal["normal", "hard"] = "normal"
 
 class CreateGameRequest(BaseModel):
 	gameId: str
