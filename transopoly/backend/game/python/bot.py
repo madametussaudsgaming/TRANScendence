@@ -244,9 +244,16 @@ def runBotTurn(self, gameId, botId):
 				return result
 			continue
 
-		position = self.chooseBotBuild(state)
-		if position is not None:
-			self.act(gameId, botId, "build", position=position)
+		buildCount = 0
+		while buildCount < 50:
+			state = game.getState(botId)
+			position = self.chooseBotBuild(state)
+			if position is None:
+				break
+			result = self.act(gameId, botId, "build", position=position)
+			if not result["success"]:
+				return result
+			buildCount += 1
 		return self.act(gameId, botId, "endTurn")
 
 	return self.fail(ErrorCode.INTERNAL_ERROR, "Bot turn exceeded its action limit")
