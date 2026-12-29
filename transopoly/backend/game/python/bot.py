@@ -74,8 +74,9 @@ def resolveBotAuction(self, gameId, botId, state):
 		return self.act(gameId, botId, "passAuction")
 	return self.act(gameId, botId, "bid", amount=amount)
 
-#
 def botTradeResponse(self, gameId, botId, state, trade):
+	# Estimate the value of a trade using property prices plus requested/offered
+	# money. This is intentionally simple; it does not model rent or set value.
 	receivedProperties = [
 		state["board"][position]
 		for position in trade["offerProperties"]
@@ -98,7 +99,14 @@ def botTradeResponse(self, gameId, botId, state, trade):
 		and trade["requestJailCards"] == 0
 	)
 
-	action = "acceptTrade" if isPropertyGift or netValue > 0 else "rejectTrade"
+	# Normal bots seek a strictly favorable deal. Hard bots can accept a small
+	# loss (up to 50) if the trade helps secure valuable strategic property.
+	difficulty = state["player"]["difficulty"]
+	acceptTrade = isPropertyGift or netValue > 0
+	if difficulty == "hard":
+		acceptTrade = acceptTrade or netValue >= -50
+
+	action = "acceptTrade" if acceptTrade else "rejectTrade"
 	return self.act(gameId, botId, action, tradeId=trade["tradeId"])
 
 
@@ -133,6 +141,9 @@ def botTradeLogic(self, gameId, botId):
 		if trade["toPlayerId"] == botId:
 			return self.botTradeResponse(gameId, botId, state, trade)
 
+	# An outgoing offer blocks further proposals until it is answered or
+	# cancelled. Track how many times the bot has seen each offer so stale
+	# proposals can eventually be removed without using wall-clock time.
 	outgoingTrades = [
 		trade for trade in state["tradeOffers"]
 		if trade["fromPlayerId"] == botId
@@ -160,7 +171,12 @@ def botTradeLogic(self, gameId, botId):
 				self._botTradeSeen.pop(key, None)
 		return None
 
+	# Only target properties that can help complete a color group for the bot.
+	# A candidate needs at least one owned property in that target group.
+	difficulty = state["player"]["difficulty"]
 	botProperties = state["player"]["properties"]
+	candidates = []
+
 	for targetPosition, targetTile in enumerate(state["board"]):
 		if targetTile is None or targetTile["owner"] in (None, botId):
 			continue
@@ -168,30 +184,82 @@ def botTradeLogic(self, gameId, botId):
 		if targetGroup is None:
 			continue
 
-		if not any(
-			tile is not None
+		groupTiles = [
+			tile for tile in state["board"]
+			if tile is not None
 			and tile["group"] == targetGroup
-			and tile["owner"] == botId
-			for tile in state["board"]
-		):
+		]
+		ownedInGroup = sum(
+			1 for tile in groupTiles
+			if tile["owner"] == botId
+		)
+		if ownedInGroup == 0:
 			continue
 
-		offerPosition = next(
-			(
-				position for position in botProperties
-				if state["board"][position]["group"] != targetGroup
+		offerPositions = [
+			position for position in botProperties
+			if state["board"][position]["group"] != targetGroup
+		]
+		if not offerPositions:
+			continue
+
+		candidates.append((
+			ownedInGroup,
+			len(groupTiles),
+			targetPosition,
+			targetTile,
+			offerPositions,
+		))
+
+	if not candidates:
+		return None
+
+	# Hard bots prioritize the target group where they already own the largest
+	# fraction of the set. Normal bots randomly choose to keep trade behavior
+	# less predictable and less aggressively optimized.
+	if difficulty == "hard":
+		candidates.sort(
+			key=lambda candidate: (
+				candidate[0] / candidate[1],
+				candidate[0],
 			),
-			None,
+			reverse=True,
 		)
-		if offerPosition is not None:
-			return self.act(
-				gameId,
-				botId,
-				"proposeTrade",
-				toPlayerId=targetTile["owner"],
-				offerProperties=[offerPosition],
-				requestProperties=[targetPosition],
-			)
+	else:
+		random.shuffle(candidates)
+
+	# Prefer offering the bot's cheapest property outside the target group.
+	# This minimizes the value given up while pursuing set completion.
+	for _, _, targetPosition, targetTile, offerPositions in candidates:
+		offerPosition = min(
+			offerPositions,
+			key=lambda position: state["board"][position]["price"] or 0,
+		)
+		offerTile = state["board"][offerPosition]
+		targetPrice = targetTile["price"] or 0
+		offerPrice = offerTile["price"] or 0
+		priceDifference = max(0, targetPrice - offerPrice)
+
+		# Hard bots may add up to 500 cash to make the deal attractive.
+		# Normal bots use at most 100 and preserve a 300 cash reserve.
+		if difficulty == "hard":
+			offerMoney = min(500, priceDifference)
+			maxOfferMoney = state["player"]["money"]
+			offerMoney = min(offerMoney, maxOfferMoney)
+		else:
+			offerMoney = min(100, priceDifference)
+			if state["player"]["money"] - offerMoney < 300:
+				offerMoney = max(0, state["player"]["money"] - 300)
+
+		return self.act(
+			gameId,
+			botId,
+			"proposeTrade",
+			toPlayerId=targetTile["owner"],
+			offerProperties=[offerPosition],
+			requestProperties=[targetPosition],
+			offerMoney=offerMoney,
+		)
 	return None
 
 #this is the entry point for the bot when it is it's turn and determines the pending action
