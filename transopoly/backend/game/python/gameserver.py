@@ -1,10 +1,116 @@
 import os
+from contextlib import contextmanager
+from threading import RLock
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 from board import loadBoard
-from engine import GameServer, Player, ErrorCode
+from engine import GameServer as EngineGameServer, Player, ErrorCode
+from bot import BotMixin
 from typing import Literal, Optional
+
+
+class GameServer(EngineGameServer, BotMixin):
+	def __init__(self):
+		super().__init__()
+		self.gameLocks = {}
+		self.processingAuctionGames = set()
+
+	def getGameLock(self, gameId):
+		if gameId not in self.gameLocks:
+			self.gameLocks[gameId] = RLock()
+		return self.gameLocks[gameId]
+
+	@contextmanager
+	def lockedGame(self, gameId):
+		with self.getGameLock(gameId):
+			yield self.getGame(gameId)
+
+	def act(self, gameId, playerId, action, **params):
+		with self.lockedGame(gameId):
+			if gameId in self.processingAuctionGames:
+				return super().act(gameId, playerId, action, **params)
+
+			result = super().act(gameId, playerId, action, **params)
+
+			if action == "proposeTrade" and result.get("success"):
+				targetId = params.get("toPlayerId")
+				game = self.getGame(gameId)
+				target = game.getPlayer(targetId) if game is not None and targetId is not None else None
+				if target is not None and target.isBot:
+					result["botTradeResponse"] = self.handleBotTradeOffers(gameId, targetId)
+			if action in ("decline", "bid", "passAuction") and result.get("success"):
+				auctionResult = self.processBotAuctionTurns(gameId)
+				if auctionResult:
+					result["botAuction"] = auctionResult
+
+			return result
+
+	def processBotAuctionTurns(self, gameId):
+		game = self.getGame(gameId)
+		if game is None:
+			return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
+
+		results = []
+		self.processingAuctionGames.add(gameId)
+		try:
+			while game.auctionState is not None:
+				activeBidders = game.auctionState["activeBidders"]
+				if not activeBidders:
+					break
+
+				botId = activeBidders[0]
+				bot = game.getPlayer(botId)
+				if bot is None or not bot.isBot:
+					break
+
+				state = game.getState(botId)
+				if state is None:
+					results.append(self.fail(ErrorCode.PLAYER_NOT_FOUND, "Bot not found"))
+					break
+
+				result = self.resolveBotAuction(gameId, botId, state)
+				results.append(result)
+				if not result["success"]:
+					break
+		finally:
+			self.processingAuctionGames.discard(gameId)
+
+		return {
+			"success": all(result["success"] for result in results),
+			"results": results,
+		}
+
+	def runBotChain(self, gameId):
+		results = []
+		with self.lockedGame(gameId) as game:
+			if game is None:
+				return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
+
+			while not game.gameOver:
+				player = game.players[game.currentTurnIndex]
+				if not player.isBot:
+					break
+				result = self.runBotTurn(gameId, player.playerId)
+				results.append(result)
+				if not result["success"]:
+					break
+
+			return {
+				"success": all(result["success"] for result in results),
+				"results": results,
+			}
+
+	def runOneBotTurn(self, gameId, botId):
+		with self.lockedGame(gameId) as game:
+			if game is None:
+				return self.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
+			player = game.getPlayer(botId)
+			if player is None or not player.isBot:
+				return self.fail(ErrorCode.PLAYER_NOT_FOUND, "Bot not found")
+			if game.players[game.currentTurnIndex].playerId != botId:
+				return self.fail(ErrorCode.NOT_YOUR_TURN, "Not the bot's turn.")
+			return self.runBotTurn(gameId, botId)
 
 
 app = FastAPI()
@@ -17,9 +123,15 @@ class PlayerData(BaseModel):
 	playerId: int
 	name: str
 
+#This is to distinguish between actual players and bots
+class BotData(BaseModel):
+	name: str
+	difficulty: Literal["normal", "hard"] = "normal"
+
 class CreateGameRequest(BaseModel):
 	gameId: str
 	players: list[PlayerData]
+	bots: list[BotData] = []
 
 # class RollRequest(BaseModel):
 # 	playerId: int
@@ -75,7 +187,7 @@ ACTION_PARAMS = (
 @app.post("/games")
 def createGame(request: CreateGameRequest):
 	ids = [p.playerId for p in request.players]
-	if len(ids) < 2:
+	if len(ids) + len(request.bots) < 2:
 		return server.fail(ErrorCode.INVALID_PLAYERS, "At least 2 players required")
 	if len(ids) != len(set(ids)):
 		return server.fail(ErrorCode.INVALID_PLAYERS, "Duplicate playerId")
@@ -83,8 +195,22 @@ def createGame(request: CreateGameRequest):
 		Player(player.playerId, player.name)
 		for player in request.players
 	]
+	used_ids = set(ids)
+	next_player_id = 1
+	for bot in request.bots:
+		while next_player_id in used_ids:
+			next_player_id += 1
+		players.append(Player(
+			next_player_id,
+			bot.name,
+			isBot=True,
+			difficulty=bot.difficulty,
+		))
+		used_ids.add(next_player_id)
+		next_player_id += 1
 	board = loadBoard(BOARD_PATH)
-	success = server.createGame(request.gameId, players, board)
+	with server.getGameLock(request.gameId):
+		success = server.createGame(request.gameId, players, board)
 	if not success:
 		return server.fail(ErrorCode.GAME_EXISTS, "Game already exists")
 	return {
@@ -102,4 +228,23 @@ async def doAction(gameId: str, req: ActionRequest):
 
 @app.get("/games/{gameId}/state/{playerId}")
 def getGameState(gameId: str, playerId: int):
-    return server.getState(gameId, playerId)
+	with server.lockedGame(gameId):
+		return server.getState(gameId, playerId)
+
+@app.get("/games/{gameId}/players")
+def getPlayers(gameId: str):
+	with server.lockedGame(gameId) as game:
+		if game is None:
+			return server.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
+		players = game.players
+	return [
+		{
+			"playerId": p.playerId,
+			"name": p.name,
+			"isBot": p.isBot,
+			"difficulty": p.difficulty,
+		}
+		for p in players
+	]
+
+
