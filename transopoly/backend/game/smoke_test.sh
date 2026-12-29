@@ -103,20 +103,26 @@ created = request("POST", "/games", {
 })
 assert created["success"], created
 
-rolled = request("POST", f"/games/{game_id}/action", {
-    "playerId": 1,
-    "action": "roll",
-})
-assert rolled["success"], rolled
-
-pending = rolled["state"]["pendingAction"]
-if pending and pending["type"] == "purchase":
-    bought = request("POST", f"/games/{game_id}/action", {
+while True:
+    rolled = request("POST", f"/games/{game_id}/action", {
         "playerId": 1,
-        "action": "buy",
-        "position": pending["position"],
+        "action": "roll",
     })
-    assert bought["success"], bought
+    assert rolled["success"], rolled
+
+    pending = rolled["state"]["pendingAction"]
+    if pending and pending["type"] == "purchase":
+        bought = request("POST", f"/games/{game_id}/action", {
+            "playerId": 1,
+            "action": "buy",
+            "position": pending["position"],
+        })
+        assert bought["success"], bought
+
+    state = request("GET", f"/games/{game_id}/state/1")
+    assert state["success"], state
+    if state["state"]["hasRolled"]:
+        break
 
 ended = request("POST", f"/games/{game_id}/action", {
     "playerId": 1,
@@ -294,6 +300,97 @@ for attempt in range(60):
     break
 else:
     raise AssertionError("Could not land human player on a purchasable property in 60 attempts")
+PY
+
+echo "8) Test normal/hard bot policy integration"
+BOT_POLICY_URL="$URL" BOT_POLICY_GAME="smoke-policy-$(date +%s)" python3 - <<'PY'
+import json
+import os
+import urllib.request
+
+base = os.environ["BOT_POLICY_URL"].rstrip("/")
+game_id = os.environ["BOT_POLICY_GAME"]
+
+
+def request(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(
+        base + path,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"} if data is not None else {},
+    )
+    with urllib.request.urlopen(req) as response:
+        return json.load(response)
+
+
+created = request("POST", "/games", {
+    "gameId": game_id,
+    "players": [{"playerId": 1, "name": "Alice"}],
+    "bots": [
+        {"name": "Normal CPU", "difficulty": "normal"},
+        {"name": "Hard CPU", "difficulty": "hard"},
+    ],
+})
+assert created["success"], created
+
+while True:
+    rolled = request("POST", f"/games/{game_id}/action", {
+        "playerId": 1,
+        "action": "roll",
+    })
+    assert rolled["success"], rolled
+
+    pending = rolled["state"]["pendingAction"]
+    if pending and pending["type"] == "purchase":
+        bought = request("POST", f"/games/{game_id}/action", {
+            "playerId": 1,
+            "action": "buy",
+            "position": pending["position"],
+        })
+        assert bought["success"], bought
+
+    state = request("GET", f"/games/{game_id}/state/1")
+    assert state["success"], state
+    if state["state"]["hasRolled"]:
+        break
+
+ended = request("POST", f"/games/{game_id}/action", {
+    "playerId": 1,
+    "action": "endTurn",
+})
+assert ended["success"], ended
+assert "botTurns" in ended, ended
+assert ended["botTurns"]["success"], ended["botTurns"]
+
+bot_results = ended["botTurns"]["results"]
+assert len(bot_results) == 2, bot_results
+assert all(result["success"] for result in bot_results), bot_results
+
+state = request("GET", f"/games/{game_id}/state/1")
+assert state["success"], state
+assert state["state"]["currentTurn"] == 1, state["state"]
+assert state["state"]["gameOver"] is False, state["state"]
+
+bot_players = [
+    player for player in state["state"]["players"]
+    if player["isBot"]
+]
+assert {player["difficulty"] for player in bot_players} == {"normal", "hard"}, bot_players
+print("normal/hard bot policy integration:", {
+    "botTurns": len(bot_results),
+    "currentTurn": state["state"]["currentTurn"],
+    "bots": [
+        {
+            "id": player["id"],
+            "difficulty": player["difficulty"],
+            "position": player["position"],
+            "money": player["money"],
+            "properties": len(player["properties"]),
+        }
+        for player in bot_players
+    ],
+})
 PY
 
 echo "All requests answered."
