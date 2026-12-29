@@ -28,7 +28,8 @@ class GameSession < ApplicationRecord
 	def can_start?
 		count = game_session_players.count
 		return false unless count.between?(2, 4)
-		count == 4 || game_session_players.where(ready: false).none?
+		# bots count as always ready (leave resets everyone's ready flag, bots included)
+		count == 4 || game_session_players.joins(:user).where(ready: false, users: { bot: false }).none?
 	end
 
 	belongs_to :winner, class_name: "User", optional: true
@@ -44,5 +45,18 @@ class GameSession < ApplicationRecord
 			winner = game_session_players.find_by(player_id: winner_seat)&.user
 			update!(status: "finished", winner: winner)
 		end
+	end
+
+	after_commit :notify_players, on: [:create, :update]
+	after_commit :notify_closed, on: :destroy
+
+	private
+
+	def notify_players
+		GameChannel.notify(self)
+	end
+
+	def notify_closed
+		GameChannel.notify(self, "closed")
 	end
 end

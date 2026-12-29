@@ -170,7 +170,7 @@ class ActionRequest(BaseModel):
 	offerJailCards: Optional[int] = None
 	requestJailCards: Optional[int] = None
 
-# every optional field that gets forwarded to the game method when it's set
+# every optional field passed on to server.act, which keeps only the ones that were set
 ACTION_PARAMS = (
 	"position",
 	"amount",
@@ -218,44 +218,13 @@ def createGame(request: CreateGameRequest):
 		"gameId": request.gameId
 	}
 
+# DO NOT TOUCH ASYNC, actions need to run one at a time, act never awaits and otherwise we could get W race conditions.
+
 @app.post("/games/{gameId}/action")
 async def doAction(gameId: str, req: ActionRequest):
-	params = {}
-	for field in ACTION_PARAMS:
-		value = getattr(req, field)
-		if value is not None:
-			params[field] = value
-	with server.lockedGame(gameId):
-		result = server.act(gameId, req.playerId, req.action, **params)
-		if req.action == "endTurn" and result.get("success"):
-			result["botTurns"] = server.runBotChain(gameId)
-		return result
-
-
-@app.post("/games/{gameId}/bots/{botId}/run-turn")
-def runBotTurnRoute(gameId: str, botId: int):
-	return server.runOneBotTurn(gameId, botId)
-
-
-@app.post("/games/{gameId}/bots/{botId}/respond-trades")
-def respondBotTrades(gameId: str, botId: int):
-	with server.lockedGame(gameId) as game:
-		if game is None:
-			return server.fail(ErrorCode.GAME_NOT_FOUND, "Game not found")
-		return server.handleBotTradeOffers(gameId, botId)
-
-# @app.post("/games/{gameId}/roll")
-# def roll(gameId: str, request: RollRequest):
-# 	result = server.roll(gameId, request.playerId)
-# 	return result
-
-# @app.post("/games/{gameId}/jail/pay")
-# def payJailFine(gameId: str, request: RollRequest):
-# 	return server.payJailFine(gameId, request.playerId)
-
-# @app.post("/games/{gameId}/jail/card")
-# def useJailCard(gameId: str, request: RollRequest):
-# 	return server.useJailCard(gameId, request.playerId)
+	# act drops the fields that weren't sent (None) and the ones the action doesn't take
+	params = {field: getattr(req, field) for field in ACTION_PARAMS}
+	return server.act(gameId, req.playerId, req.action, **params)
 
 @app.get("/games/{gameId}/state/{playerId}")
 def getGameState(gameId: str, playerId: int):

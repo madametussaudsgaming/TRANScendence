@@ -78,7 +78,7 @@ class FreeParkingTile(Tile):
 		super().__init__(name, position)
 	pass
 
-class GoToJailTime(Tile):
+class GoToJailTile(Tile):
 	def __init__(self, name, position):
 		super().__init__(name, position)
 	pass

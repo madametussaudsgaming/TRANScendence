@@ -231,6 +231,7 @@ class GameSessionsController < ApplicationController
 		#  If the wrapper is missing, the request is rejected with a 400.
 		result = PythonGameClient.new.act(game.python_game_id, player.player_id, fields)
 		sync_finished(game, result)
+		GameChannel.notify(game) if result["success"]
 		render json: result, status: engine_status(result)
 	end
 	# fails with a 400 if the client forgot the wrapper.
@@ -259,6 +260,8 @@ class GameSessionsController < ApplicationController
 	private
 
 	ENGINE_GONE_CODES = %w[game_over game_not_found].freeze
+	# the engine itself failed (unreachable, or crashed on the action): 502, not the player's fault
+	ENGINE_FAILURE_CODES = [PythonGameClient::ENGINE_UNAVAILABLE, "internal_error"].freeze
 
 	def sync_finished(game, result)
 		state = result["state"]
@@ -287,6 +290,6 @@ class GameSessionsController < ApplicationController
 
 	def engine_status(result)
 		return :ok if result["success"]
-		result["code"] == PythonGameClient::ENGINE_UNAVAILABLE ? :bad_gateway : :unprocessable_content
+		ENGINE_FAILURE_CODES.include?(result["code"]) ? :bad_gateway : :unprocessable_content
 	end
 end

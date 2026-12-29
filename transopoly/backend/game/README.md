@@ -13,9 +13,9 @@ FastAPI service holding Monopoly games in memory. One uvicorn worker, port 8000.
 ## python/gameserver.py (HTTP layer)
 
 - PlayerData, CreateGameRequest, ActionRequest: request models. ActionRequest.action is a Literal of all allowed actions; other fields optional.
-- ACTION_PARAMS: opppptional fields forwarded to the engine when set.
+- ACTION_PARAMS: optional fields passed to server.act (which drops unset ones).
 - POST /games -> createGame: builds Players, loads board.json, creates game; GAME_EXISTS if id taken.
-- POST /games/{gameId}/action -> doAction: collects set params, calls server.act.
+- POST /games/{gameId}/action -> doAction: passes the optional fields to server.act.
 - GET /games/{gameId}/state/{playerId} -> getGameState: server.getState.
 
 ## python/engine.py (game rules)
@@ -43,7 +43,6 @@ Game: auction
 Game: movement / `turns
 - movePlayer: move by steps, pay 200 on passing GO.
 - calculateRent: property (doubled on full set w/o houses), railroad (25 * 2^(n-1)), utility (dice * 4 or 10).
-- payPendingTax: unfinished stub (validates only, returns None).
 - resolveTile: apply landing effect: purchase prompt, rent, tax, go to jail, cards, etc.
 - rollNMove: roll 2 dice; handles jail rolls, 3rd failed jail roll fine, triple doubles to jail, move and resolve.
 - endTurn: pass turn once rolled and nothing pending.
@@ -61,7 +60,7 @@ Game: jail
 
 Game: building
 - hasColorSet: player owns every tile of a colour group.
-- buildHouse: build on full set, even-build rule, max 5. Bug: uses `group` before it's defined (NameError).
+- buildHouse: build on full set, even-build rule, max 5.
 - sellHouse: sell a house for half cost, even-sell rule; auto-pays own pending debt.
 
 Game: money
@@ -80,7 +79,7 @@ Game: debt / elimination
 
 Game: trading
 - validateTradeProperties: positions are unique, owned by player, buildable-free groups.
-- proposeTrade: validate and store an offer (properties, money, jail cards).
+- proposeTrade: validate and store an offer (properties, money, jail cards both offered and requested).
 - acceptTrade: recheck, apply 10% interest on mortgaged tiles received, swap assets; may resolve a pending debt.
 - rejectTrade: recipient declines offer.
 - cancelTrade: proposer withdraws offer.
@@ -110,18 +109,18 @@ GameServer
 - PropertyTile: price, group, rentLevels, houseCost, mortgageValue, owner, houses, mortgaged.
 - RailroadTile, UtilityTile: price, mortgageValue, owner, mortgaged.
 - TaxTile: amount.
-- ChanceTile, CommunityChestTile, GoTile, JailTile, FreeParkingTile, GoToJailTime: markers only.
+- ChanceTile, CommunityChestTile, GoTile, JailTile, FreeParkingTile, GoToJailTile: markers only.
 
 ## python/card.py
 
 - CHANCE_CARDS, COMMUNITY_CHEST_CARDS: card templates (id, text, action, args).
 - newDeck: shuffled copy tagged with deck name.
-- drawCard: draw, reshuffle discard when empty; jail cards are kept by the player, not discarded.
+- drawCard: draw, reshuffle discard when empty; jail cards are kept by the player, not discarded. None if deck and discard are both empty.
 - doCollect / doPay / doCollectFromEach: money effects (pay and collect-from-each go through debts).
 - doMoveTo / doMoveBy: move and resolve the new tile.
 - doGoToJail / doJailCard: jail effects.
 - CARD_ACTIONS: action -> handler.
-- applyCardEffects: dispatch a card to its handler.
+- applyCardEffects: dispatch a card to its handler; every handler returns a result dict. deck_empty result if no card was drawn.
 
 ## Error codes
 
@@ -140,7 +139,7 @@ Engine (ErrorCode in engine.py)
 - player_bankrupt: bankrupt player tried to roll.
 - already_rolled: roll after the turn's roll is used up.
 - pending_action: roll or endTurn while a purchase, auction or debt is unresolved.
-- internal_error: unexpected engine exception; logged, message is "Internal error". Game may be left half-changed.
+- internal_error: unexpected engine exception; logged, message is "Internal error". Game may be left half-changed. Rails answers 502.
 
 Rails (PythonGameClient)
 - engine_unavailable: engine unreachable, timed out or sent invalid JSON. Rails answers 502.
