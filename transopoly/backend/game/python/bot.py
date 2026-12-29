@@ -50,26 +50,63 @@ def resolveBotAuction(self, gameId, botId, state):
 	currentBid = auction["currentBid"]
 
 	group = tile["group"]
-	ownedInGroup = sum(
-		1 for boardTile in state["board"]
+	groupTiles = [
+		boardTile for boardTile in state["board"]
 		if boardTile is not None
 		and boardTile["group"] == group
-		and boardTile["owner"] == botId
+	]
+	ownedInGroup = sum(
+		1 for boardTile in groupTiles
+		if boardTile["owner"] == botId
+	)
+	opponentOwnedInGroup = sum(
+		1 for boardTile in groupTiles
+		if boardTile["owner"] is not None
+		and boardTile["owner"] != botId
+	)
+
+	isSetCompletion = (
+		len(groupTiles) > 0
+		and ownedInGroup + 1 == len(groupTiles)
+	)
+	isBlockingOpponent = (
+		difficulty == "hard"
+		and opponentOwnedInGroup + 1 == len(groupTiles)
 	)
 
 	if difficulty == "hard":
-		reserve = 500
-		maxFraction = 1.15 if ownedInGroup > 0 else 1.0
+		reserve = 250 if isSetCompletion or isBlockingOpponent else 500
+		if isSetCompletion:
+			maxFraction = 1.15
+		elif isBlockingOpponent:
+			maxFraction = 1.10
+		elif tile["price"] is not None and tile["price"] >= 200:
+			maxFraction = 1.05
+		else:
+			maxFraction = 1.0
 	else:
 		reserve = 250
-		maxFraction = 0.75
+		if isSetCompletion:
+			maxFraction = 0.75
+		elif tile["price"] is not None and tile["price"] < 200:
+			maxFraction = 0.70
+		else:
+			maxFraction = 0.60
 
 	maxAffordable = player["money"] - reserve
-	maxBid = min(int(price * maxFraction), maxAffordable)
+	# Add a small, bounded random variance so bots do not bid identically
+	# every auction. The variance affects only the bid ceiling.
+	randomVariance = random.uniform(0.90, 1.10) if difficulty == "normal" else random.uniform(0.95, 1.05)
+	maxBid = min(int(price * maxFraction * randomVariance), maxAffordable)
 	if maxBid <= currentBid:
 		return self.act(gameId, botId, "passAuction")
 
-	amount = min(maxBid, currentBid + 10)
+	# Keep the bid increment at the engine's practical 10-unit size, but
+	# occasionally stop just below the calculated ceiling.
+	bidIncrement = 10
+	if random.random() < 0.15:
+		bidIncrement = max(1, int(bidIncrement * random.uniform(0.5, 0.9)))
+	amount = min(maxBid, currentBid + bidIncrement)
 	if amount <= currentBid:
 		return self.act(gameId, botId, "passAuction")
 	return self.act(gameId, botId, "bid", amount=amount)
