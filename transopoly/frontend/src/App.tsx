@@ -7,7 +7,12 @@ import {
   type EngineState,
 } from "./services/gameApi";
 import "./App.css";
+import { useGameSounds, playSound, toggleMuted, isMuted } from "./sounds";
 import Board from "./features/board/components/Board";
+import PlayerToken from "./features/board/components/PlayerToken";
+import { TokenContext, assignTokens } from "./features/board/components/tokens";
+import GameControls from "./features/game/components/GameControls";
+import TokenPicker from "./features/game/components/TokenPicker";
 
 export default function App() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -26,8 +31,9 @@ export default function App() {
   const [gameState, setGameState] = useState<EngineState | null>(null);
   const [games, setGames] = useState<GameSession[]>([]);
   const [lobby, setLobby] = useState<Lobby | null>(null);
+  const [muted, setMuted] = useState(isMuted);
+  useGameSounds(screen === "board" ? gameState : null);
 
-  // Restore the login and any waiting lobby after a page reload.
   useEffect(() => {
     let cancelled = false;
 
@@ -72,7 +78,6 @@ export default function App() {
 		  }
 		}
       } catch {
-        // No valid session. Show the login screen.
       } finally {
         if (!cancelled) {
           setCheckingSession(false);
@@ -88,7 +93,6 @@ export default function App() {
   }, []);
 
   
-  // Automatically detect when the host starts a game.
   useEffect(() => {
     if (screen !== "lobby" || !lobby) return;
 
@@ -114,7 +118,6 @@ export default function App() {
           }
         }
       } catch {
-        // Ignore temporary network errors.
       } finally {
         checking = false;
       }
@@ -146,7 +149,6 @@ export default function App() {
           setGameState(result.state);
         }
       } catch {
-        // Ignore temporary network errors.
       } finally {
         refreshing = false;
       }
@@ -301,7 +303,23 @@ export default function App() {
 	  }
 	}
 	
-	async function handleStartGame() {
+	async function handlePickToken(token: string) {
+    if (!lobby) return;
+
+    setError("");
+    setLoading(true);
+
+    try {
+      await gameApi.chooseToken(lobby.id, token);
+      setLobby(await gameApi.show(lobby.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not choose character.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleStartGame() {
 	  if (!lobby) return;
 	
 	  setError("");
@@ -342,6 +360,7 @@ export default function App() {
 	    }
 	  } catch (err) {
 	    setError(err instanceof Error ? err.message : "Game action failed.");
+	    playSound("error");
 	  } finally {
 	    setLoading(false);
 	  }
@@ -359,6 +378,7 @@ export default function App() {
     const isHost = lobby?.hostId === user.id;
 
     return (
+      <TokenContext.Provider value={assignTokens(lobby?.players ?? [])}>
       <main className="home">
         <nav className="navbar">
           <div className="logo">TRANS<span>OPOLY</span></div>
@@ -490,6 +510,12 @@ export default function App() {
 		
 		    {error && <p className="auth-error">{error}</p>}
 		
+		    <TokenPicker
+		      myPlayerId={lobby.players.find((p) => p.userId === user.id)?.playerId}
+		      disabled={loading}
+		      onPick={handlePickToken}
+		    />
+
 		    <div className="lobby-actions">
 		      <button
 		        className="primary-button"
@@ -537,6 +563,10 @@ export default function App() {
 		        <h1>GAME #{lobby.id}</h1>
 		      </div>
 		
+		      <button className="secondary-button" onClick={() => setMuted(toggleMuted())}>
+		        {muted ? "Sound off" : "Sound on"}
+		      </button>
+
 		      <div className="turn-indicator">
 		        {gameState.gameOver
 		          ? `PLAYER ${gameState.winnerId} WINS!`
@@ -555,12 +585,10 @@ export default function App() {
 		      <aside className="game-sidebar">
 		        <h2>PLAYERS</h2>
 		
-		        {gameState.players.map((player, index) => (
+		        {gameState.players.map((player) => (
 		          <div className="game-player-card" key={player.id}>
 		            <div className="game-player-heading">
-		              <span className={`player-token player-token-${index % 4}`}>
-		                {player.name.slice(0, 1).toUpperCase()}
-		              </span>
+		              <PlayerToken playerId={player.id} name={player.name} />
 		
 		              <strong>{player.name}</strong>
 		            </div>
@@ -578,98 +606,8 @@ export default function App() {
 		          </div>
 		        ))}
 
-				<p>Current turn: {gameState.currentTurn}</p>
-				<p>Your player ID: {gameState.player.id}</p>
-				<p>Has rolled: {String(gameState.hasRolled)}</p>
-				<p>Pending action: {gameState.pendingAction?.type ?? "none"}</p>
-		        <div className="game-controls">
-				  {gameState.gameOver ? (
-				    <p>Game over!</p>
-				  ) : (
-				    <>
-				      {/* Normal turn controls */}
-				      {gameState.currentTurn === gameState.player.id && (
-				        <>
-				          {!gameState.hasRolled && (
-				            <button
-				              className="primary-button"
-				              onClick={() => handleGameAction("roll")}
-				              disabled={loading}
-				            >
-				              Roll Dice
-				            </button>
-				          )}
-				
-				          {gameState.pendingAction?.type === "purchase" && (
-				            <>
-				              <button
-				                className="primary-button"
-				                onClick={() =>
-				                  handleGameAction("buy", {
-				                    position: gameState.pendingAction!.position as number,
-				                  })
-				                }
-				                disabled={loading}
-				              >
-				                Buy Property
-				              </button>
-				
-				              <button
-				                className="secondary-button"
-				                onClick={() => handleGameAction("decline")}
-				                disabled={loading}
-				              >
-				                Start Auction
-				              </button>
-				            </>
-				          )}
-				
-				          {gameState.hasRolled && !gameState.pendingAction && (
-				            <button
-				              className="primary-button"
-				              onClick={() => handleGameAction("endTurn")}
-				              disabled={loading}
-				            >
-				              End Turn
-				            </button>
-				          )}
-				        </>
-				      )}
-				
-				      {/* Auction controls: independent of normal turn */}
-				      {gameState.pendingAction?.type === "auction" &&
-				        gameState.auction &&
-				        gameState.auction.activeBidders.includes(gameState.player.id) &&
-				        gameState.auction.activeBidders[0] === gameState.player.id && (
-				          <>
-				            <p>Current bid: ${gameState.auction.currentBid}</p>
-				
-				            <button
-				              className="primary-button"
-				              onClick={() =>
-				                handleGameAction("bid", {
-				                  amount: gameState.auction!.currentBid + 10,
-				                })
-				              }
-				              disabled={loading}
-				            >
-				              Bid ${gameState.auction.currentBid + 10}
-				            </button>
-				
-				            <button
-				              className="secondary-button"
-				              onClick={() => handleGameAction("passAuction")}
-				              disabled={loading}
-				            >
-				              Pass
-				            </button>
-				          </>
-				        )}
-				    </>
-				  )}
-				
-				  {error && <p className="auth-error">{error}</p>}
-				</div>
+				<GameControls state={gameState} loading={loading} onAction={handleGameAction} />
+		        {error && <p className="auth-error">{error}</p>}
 		      </aside>
 		    </div>
 		  </section>
@@ -677,6 +615,7 @@ export default function App() {
 
         <footer>TRANSOPOLY © 2026</footer>
       </main>
+      </TokenContext.Provider>
     );
   }
 

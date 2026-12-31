@@ -1,3 +1,4 @@
+
 import boardData from "../data/board.json";
 import type { BoardTileData } from "../types";
 import type {
@@ -6,6 +7,11 @@ import type {
 } from "../../../services/gameApi";
 import BoardTile from "./BoardTile";
 import "./Board.css";
+
+import boardImage from "../../../assets/board/tran_board.png";
+import chanceFrame from "../../../assets/board/chanceCardFrame.png";
+import communityChestFrame from "../../../assets/board/communityChestFrame.png";
+import transopolyLogo from "../../../assets/board/transopolyLogo.png";
 
 interface BoardProps {
   players: EnginePlayer[];
@@ -32,7 +38,10 @@ const tiles = boardData.tiles as BoardTileData[];
 
 export default function Board({ players, boardState }: BoardProps) {
   return (
-    <div className="board">
+    <div
+      className="board"
+      style={{ backgroundImage: `url(${boardImage})` }}
+    >
       {tiles.map((tile) => {
         const { row, col } = getTilePosition(tile.position);
         const liveTile = boardState[tile.position] ?? null;
@@ -53,25 +62,30 @@ export default function Board({ players, boardState }: BoardProps) {
               tile={tile}
               liveTile={liveTile}
               playersHere={playersHere}
+              players={players}
             />
           </div>
         );
       })}
 
-      <div className="board-center">
-        <h1>TRANSOPOLY</h1>
-        <p>Game Board</p>
+      <img
+        className="board-overlay chance-frame"
+        src={chanceFrame}
+        alt=""
+      />
 
-        <div className="board-player-list">
-          {players.map((player, index) => (
-            <div key={player.id}>
-              <span
-                className={`player-token player-token-${index % 4}`}
-              />
-              {player.name} — ${player.money}
-            </div>
-          ))}
-        </div>
+      <img
+        className="board-overlay community-chest-frame"
+        src={communityChestFrame}
+        alt=""
+      />
+
+      <div className="board-center">
+        <img
+          className="board-logo"
+          src={transopolyLogo}
+          alt="Transopoly"
+        />
       </div>
     </div>
   );

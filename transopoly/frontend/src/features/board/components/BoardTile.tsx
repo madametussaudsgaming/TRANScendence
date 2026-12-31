@@ -1,58 +1,33 @@
 import type { BoardTileData } from "../types";
-import type {
-  EnginePlayer,
-  EngineBoardTile,
-} from "../../../services/gameApi";
+import type { EnginePlayer, EngineBoardTile } from "../../../services/gameApi";
+import PlayerToken from "./PlayerToken";
+import { getTileArt } from "./tileArt";
 
 interface BoardTileProps {
   tile: BoardTileData;
   liveTile: EngineBoardTile | null;
   playersHere: EnginePlayer[];
+  players: EnginePlayer[];
 }
 
-const groupColors: Record<string, string> = {
-  brown: "#955436",
-  lightblue: "#87CEEB",
-  pink: "#D66BA0",
-  orange: "#E99B38",
-  red: "#D94343",
-  yellow: "#E8D34F",
-  green: "#389B60",
-  darkblue: "#3655A5",
-};
+const STRIP_SIDES = ["bottom", "left", "top", "right"];
 
-export default function BoardTile({
-  tile,
-  liveTile,
-  playersHere,
-}: BoardTileProps) {
-  const color = tile.group
-    ? groupColors[tile.group.toLowerCase()]
-    : undefined;
+export default function BoardTile({ tile, liveTile, playersHere, players }: BoardTileProps) {
+  const isProperty = Boolean(tile.group);
+  const art = getTileArt(tile.name, tile.type, tile.position);
+  const owner = players.find((p) => p.id === liveTile?.owner);
+  const strip = isProperty ? `strip-${STRIP_SIDES[Math.floor(tile.position / 10)]}` : "";
+  const cost = tile.price ?? tile.amount;
 
   return (
-    <div className={`board-tile tile-${tile.type}`}>
-      {color && (
-        <div
-          className="tile-color"
-          style={{ backgroundColor: color }}
-        />
-      )}
+    <div className={`board-tile ${strip}`}>
+      {art && <img className="tile-art" src={art} alt="" />}
+      {!isProperty && !art && <span className="tile-name">{tile.name}</span>}
+      {cost != null && <span className="tile-price">${cost}</span>}
 
-      <span className="tile-position">{tile.position}</span>
-      <span className="tile-name">{tile.name}</span>
-
-      {tile.price !== undefined && (
-        <span className="tile-price">${tile.price}</span>
-      )}
-
-      {tile.amount !== undefined && (
-        <span className="tile-price">${tile.amount}</span>
-      )}
-
-      {liveTile?.owner !== null && liveTile?.owner !== undefined && (
+      {owner && (
         <span className="tile-owner">
-          Owned by P{liveTile.owner}
+          <PlayerToken playerId={owner.id} name={`Owned by ${owner.name}`} />
         </span>
       )}
 
@@ -65,13 +40,7 @@ export default function BoardTile({
       {playersHere.length > 0 && (
         <div className="tile-players">
           {playersHere.map((player) => (
-            <span
-              key={player.id}
-              className={`player-token player-token-${(player.id - 1) % 4}`}
-              title={player.name}
-            >
-              {player.name.slice(0, 1).toUpperCase()}
-            </span>
+            <PlayerToken key={player.id} playerId={player.id} name={player.name} />
           ))}
         </div>
       )}

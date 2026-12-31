@@ -1,7 +1,6 @@
 class GameSessionsController < ApplicationController
 	before_action :require_login
 
-
 	def show
 		game = GameSession.find(params[:id])
 
@@ -13,7 +12,7 @@ class GameSessionsController < ApplicationController
 			winnerId: game.winner_id,
 			canStart: game.can_start?,
 			players: game.game_session_players.includes(:user).order(:player_id).map { |p|
-				{ userId: p.user_id, playerId: p.player_id, username: p.user.username, ready: p.ready }
+				{ userId: p.user_id, playerId: p.player_id, username: p.user.username, ready: p.ready, token: p.token }
 			}
 		}
 	end
@@ -215,6 +214,34 @@ class GameSessionsController < ApplicationController
 				gameId: game.id,
 				pythonGameId: python_game_id
 			}
+		end
+	end
+
+	TOKENS = %w[matpat kirk zsg pat chazington soot jaiden cmc zohran greekTragedy].freeze
+
+	def token
+		game = GameSession.find(params[:id])
+		return unless require_player(game)
+
+		choice = params[:token]
+		unless TOKENS.include?(choice)
+			return render json: { success: false, error: "Unknown character" },
+				status: :unprocessable_content
+		end
+
+		game.with_lock do
+			unless game.waiting?
+				return render json: { success: false, error: "Game has already started" },
+					status: :unprocessable_content
+			end
+
+			if game.game_session_players.where.not(user_id: current_user.id).exists?(token: choice)
+				return render json: { success: false, error: "That character is already taken" },
+					status: :unprocessable_content
+			end
+
+			game.game_session_players.find_by!(user_id: current_user.id).update!(token: choice)
+			render json: { success: true }
 		end
 	end
 

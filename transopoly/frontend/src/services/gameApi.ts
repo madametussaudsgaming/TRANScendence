@@ -52,6 +52,7 @@ export interface EngineState {
   currentTurn: number;
   hasRolled: boolean;
   doubleStreak: number;
+  lastRoll?: [number, number] | null;
   gameOver: boolean;
   winnerId: number | null;
   pendingAction: {
@@ -97,6 +98,7 @@ export interface LobbyPlayer {
   playerId: number;
   username: string;
   ready: boolean;
+  token?: string | null;
 }
 
 export interface Lobby {
@@ -146,6 +148,12 @@ export const gameApi = {
   	  `/game_sessions/${gameId}/ready`,
   	  { method: "POST" }
   	),
+
+  chooseToken: (gameId: number, token: string) =>
+    request<{ success: boolean }>(`/game_sessions/${gameId}/token`, {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
 
   start: (gameId: number) =>
     request<{ success: boolean; gameId: number; pythonGameId: string }>(

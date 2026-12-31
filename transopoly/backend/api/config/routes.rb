@@ -12,6 +12,7 @@ Rails.application.routes.draw do
       post  :play
       post  :transfer
       post  :ready
+      post	:token
       get   :state
     end
     collection do

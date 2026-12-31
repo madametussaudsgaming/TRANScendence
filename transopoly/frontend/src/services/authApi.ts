@@ -6,7 +6,7 @@ export interface AuthUser {
   username: string;
 }
 
-async function request(endpoint: string, options: RequestInit = {}) {
+async function request<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_URL}${endpoint}`, {
     credentials: "include",
     headers: {

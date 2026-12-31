@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_112032) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_144055) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -21,6 +21,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_112032) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.boolean "ready", default: false, null: false
+    t.string "token"
     t.index ["game_session_id", "player_id"], name: "index_game_session_players_on_game_session_id_and_player_id", unique: true
     t.index ["game_session_id", "user_id"], name: "index_game_session_players_on_game_session_id_and_user_id", unique: true
     t.index ["game_session_id"], name: "index_game_session_players_on_game_session_id"

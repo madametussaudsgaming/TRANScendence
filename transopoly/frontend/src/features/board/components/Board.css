@@ -1,13 +1,25 @@
+
 .board {
-  width: min(95vw, 850px);
+  position: relative;
+  width: min(100%, 900px, calc(100vh - 40px));
+  container-type: inline-size;
   aspect-ratio: 1;
+
   display: grid;
-  grid-template-columns: repeat(11, minmax(0, 1fr));
-  grid-template-rows: repeat(11, minmax(0, 1fr));
-  gap: 2px;
-  padding: 4px;
-  background: #222;
-  border: 3px solid #222;
+  grid-template-columns: 127fr repeat(9, minmax(0, 91.6fr)) 128.6fr;
+  grid-template-rows: 129fr repeat(9, minmax(0, 91.3fr)) 129.3fr;
+
+  gap: 0;
+  padding: 0;
+  box-sizing: border-box;
+
+  background-color: #e8e0c9;
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+
+  border: 0;
+  color: #222;
 }
 
 .board-cell {
@@ -19,32 +31,24 @@
   position: relative;
   width: 100%;
   height: 100%;
-  background: #f5f0df;
+
+  background: transparent;
   color: #222;
+
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
+
   padding: 3px;
   box-sizing: border-box;
   text-align: center;
   overflow: hidden;
-  font-size: clamp(5px, 0.8vw, 11px);
+
+  font-size: 1.3cqw;
 }
 
-.tile-color {
-  width: 100%;
-  height: 20%;
-  min-height: 4px;
-}
 
-.tile-position {
-  position: absolute;
-  top: 2px;
-  left: 3px;
-  font-size: 0.8em;
-  opacity: 0.5;
-}
 
 .tile-name {
   font-weight: 700;
@@ -59,51 +63,26 @@
 .board-center {
   grid-row: 2 / 11;
   grid-column: 2 / 11;
-  background: #b9d9ad;
+
+  background: transparent;
+
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   text-align: center;
+  overflow: hidden;
 }
 
-.board-center h1 {
-  font-size: clamp(18px, 3vw, 36px);
-  letter-spacing: 0.12em;
+.board-logo {
+  width: 45%;
+  max-height: 45%;
+  object-fit: contain;
 }
 
-.tile-players {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin-top: auto;
-}
 
-.player-token {
-  display: inline-flex;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-size: 10px;
-  font-weight: 800;
-  border: 1px solid rgba(0, 0, 0, 0.4);
-  flex-shrink: 0;
-}
 
-.player-token-0 { background: #e34b4b; }
-.player-token-1 { background: #4389e8; }
-.player-token-2 { background: #35a66b; }
-.player-token-3 { background: #e5a52f; }
 
-.tile-owner {
-  font-size: 0.75em;
-  font-weight: 700;
-}
 
 .tile-houses {
   font-size: 0.75em;
@@ -111,16 +90,44 @@
   font-weight: 700;
 }
 
-.board-player-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 30px;
-  font-size: 14px;
+
+
+.board-overlay {
+  position: absolute;
+  width: 22%;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 2;
 }
 
-.board-player-list > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.chance-frame {
+  top: 25%;
+  left: 25%;
+  transform: translate(-50%, -50%);
 }
+
+.community-chest-frame {
+  top: 75%;
+  left: 75%;
+  transform: translate(-50%, -50%);
+}
+
+
+
+
+.board-cell { position: relative; }
+.board-tile { position: absolute; inset: 0; width: auto; height: auto; justify-content: center; }
+.board-tile.strip-bottom { top: 24%; }
+.board-tile.strip-top { bottom: 24%; }
+.board-tile.strip-left { right: 24%; }
+.board-tile.strip-right { left: 24%; }
+
+.player-token { width: 36px; height: 36px; object-fit: contain; flex-shrink: 0; }
+.game-player-heading .player-token { border: 2px solid #202a28; border-radius: 4px; background: white; }
+.tile-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.tile-price { position: absolute; bottom: 2px; }
+.tile-players { position: absolute; inset: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; }
+.board .player-token { width: 5.5cqw; height: 5.5cqw; }
+.tile-owner { position: absolute; top: 0; right: 0; }
+.board .tile-owner .player-token { width: 3cqw; height: 3cqw; }
