@@ -1,4 +1,5 @@
 import type { EngineState } from "../../../services/gameApi";
+import AuctionPanel from "./AuctionPanel";
 import Dice from "./Dice";
 import HoldButton from "./HoldButton";
 
@@ -11,9 +12,8 @@ interface GameControlsProps {
 }
 
 export default function GameControls({ state, loading, onAction }: GameControlsProps) {
-  const { pendingAction, auction, player } = state;
+  const { pendingAction, player } = state;
   const myTurn = state.currentTurn === player.id;
-  const myBid = pendingAction?.type === "auction" && auction?.activeBidders[0] === player.id;
 
   if (state.gameOver) return <p>Game over!</p>;
 
@@ -38,13 +38,7 @@ export default function GameControls({ state, loading, onAction }: GameControlsP
 
       {myTurn && state.hasRolled && !pendingAction && button("End turn", () => onAction("endTurn"))}
 
-      {myBid && auction && (
-        <>
-          <p>Current bid: ${auction.currentBid}</p>
-          {button(`Bid $${auction.currentBid + 10}`, () => onAction("bid", { amount: auction.currentBid + 10 }))}
-          {button("Pass", () => onAction("passAuction"), "secondary-button")}
-        </>
-      )}
+      <AuctionPanel state={state} loading={loading} onAction={onAction} />
 
       {!player.bankrupt && (
         <details className="bankruptcy">

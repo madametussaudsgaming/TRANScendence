@@ -34,6 +34,34 @@ export default function App() {
   const [muted, setMuted] = useState(isMuted);
   useGameSounds(screen === "board" ? gameState : null);
 
+  async function restoreGame(isCancelled: () => boolean = () => false) {
+    try {
+      const activeGames = await gameApi.mine();
+      const activeGame = activeGames.find(
+        (game) => game.status === "waiting" || game.status === "playing"
+      );
+      if (!activeGame) return;
+
+      const restoredLobby = await gameApi.show(activeGame.id);
+      if (isCancelled()) return;
+      setLobby(restoredLobby);
+
+      if (activeGame.status === "waiting") {
+        setScreen("lobby");
+        return;
+      }
+
+      const result = await gameApi.state(activeGame.id);
+      if (isCancelled()) return;
+      setGameState(result.state);
+      setScreen("board");
+    } catch (err) {
+      if (!isCancelled()) {
+        setError(err instanceof Error ? err.message : "Could not restore game.");
+      }
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
 
@@ -45,38 +73,7 @@ export default function App() {
 
         setUser(result.user);
 
-        try {
-		  const activeGames = await gameApi.mine();
-		
-		  const activeGame = activeGames.find(
-		    (game) => game.status === "waiting" || game.status === "playing"
-		  );
-		
-		  if (activeGame) {
-		    const restoredLobby = await gameApi.show(activeGame.id);
-		
-		    if (!cancelled) {
-		      setLobby(restoredLobby);
-		
-		      if (activeGame.status === "playing") {
-		        const result = await gameApi.state(activeGame.id);
-		
-		        if (!cancelled) {
-		          setGameState(result.state);
-		          setScreen("board");
-		        }
-		      } else {
-		        setScreen("lobby");
-		      }
-		    }
-		  }
-		} catch (err) {
-		  if (!cancelled) {
-		    setError(
-		      err instanceof Error ? err.message : "Could not restore game."
-		    );
-		  }
-		}
+        await restoreGame(() => cancelled);
       } catch {
       } finally {
         if (!cancelled) {
@@ -179,6 +176,7 @@ export default function App() {
 
       const result = await authApi.login(email, password);
       setUser(result.user);
+      await restoreGame();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Request failed.");
     } finally {
@@ -191,6 +189,7 @@ export default function App() {
       await authApi.logout();
       setUser(null);
       setLobby(null);
+      setGameState(null);
       setScreen("home");
       setPassword("");
       setError("");
@@ -430,8 +429,7 @@ export default function App() {
                 {games.map((game) => (
                   <div className="game-entry" key={game.id}>
                     <div>
-                      <h3>Game #{game.id}</h3>
-                      <p>Host: {game.host}</p>
+                      <h3>{game.host}’s game</h3>
                       <p>Players: {game.playerCount}/4</p>
                     </div>
 
@@ -512,6 +510,7 @@ export default function App() {
 		
 		    <TokenPicker
 		      myPlayerId={lobby.players.find((p) => p.userId === user.id)?.playerId}
+		      chosenByOthers={lobby.players.filter((p) => p.userId !== user.id).map((p) => p.token)}
 		      disabled={loading}
 		      onPick={handlePickToken}
 		    />
@@ -709,7 +708,7 @@ export default function App() {
         </form>
       </section>
 
-      <footer>TRANSOPOLY © 2026</footer>
+      <footer>TRANSOPOLY</footer>
     </main>
   );
 }
