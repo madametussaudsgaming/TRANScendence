@@ -85,6 +85,7 @@ class Dev::BotsController < ApplicationController
 		fields = params.require(:game_action).permit(:action, *GameSessionsController::ENGINE_FIELDS)
 		result = PythonGameClient.new.act(@game.python_game_id, bot_seat.player_id, fields)
 		sync_finished(result)
+		GameChannel.notify(@game) if result["success"]
 		render json: result, status: result["success"] ? :ok : :unprocessable_content
 	end
 
@@ -124,6 +125,7 @@ class Dev::BotsController < ApplicationController
 	end
 
 	def render_tick(steps, failure = nil)
+		GameChannel.notify(@game) if steps.any?
 		@game.reload
 		body = { success: failure.nil?, steps: steps, status: @game.status }
 		body[:error] = failure.slice("code", "error", "details") if failure

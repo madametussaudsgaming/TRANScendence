@@ -3,11 +3,8 @@ services:
     build: ./backend/game
     container_name: transopoly-game
     restart: unless-stopped
-    # For testing on your machine only. Once nginx (HTTPS) is added, remove
-    # "ports" so the engine is reachable only inside the Docker network
-    # (Rails already calls it at http://game:8000).
-    ports:
-      - "127.0.0.1:8000:8000"
+    # NO PORTS we need to reach this through nginx only. eg. Rails calls http://game:8000
+
 
   db:
     image: postgres:17
@@ -33,17 +30,35 @@ services:
     restart: unless-stopped
     environment:
       # DATABASE_URL overrides the connection details in config/database.yml
+      RAILS_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       PYTHON_GAME_SERVER_URL: http://game:8000
-    volumes:
-      # Dev only: edit code on your machine, the container sees it instantly
-      - ./backend/api:/app
-    ports:
-      - "127.0.0.1:3000:3000"
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      CABLE_ORIGINS: https://localhost
+    healthcheck:
+      # the image has no curl, so use Ruby to request Rails' /up
+      test: ["CMD", "ruby", "-rnet/http", "-e", "exit Net::HTTP.get_response(URI('http://127.0.0.1:3000/up')).is_a?(Net::HTTPSuccess)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+
     depends_on:
       db:
         condition: service_healthy
       game:
+        condition: service_healthy
+
+  nginx:
+    build: ./nginx
+    container_name: transopoly-nginx
+    restart: unless-stopped
+    # the only published ports in production
+    ports:
+      - "443:443"
+      - "80:80"
+    depends_on:
+      api:
         condition: service_healthy
 
 volumes:

@@ -1,0 +1,19 @@
+# Dev: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+services:
+  game:
+    # for smoke_test.sh
+    ports:
+      - "127.0.0.1:8000:8000"
+  api:
+    build:
+      context: ./backend/api
+      dockerfile: Dockerfile.dev
+    environment:
+      RAILS_ENV: development
+      CABLE_ORIGINS: http://localhost:5173,https://localhost
+    # edit code without rebuilding
+    volumes:
+      - ./backend/api:/app
+    # for your curl test scripts
+    ports:
+      - "127.0.0.1:3000:3000"
